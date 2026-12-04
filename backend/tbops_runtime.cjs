@@ -108,6 +108,8 @@ function run(request) {
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
   });
   vm.runInContext(source, context, { timeout: 5000 });
+  context.navModuli_ = () => '';
+  context.navHtml_ = () => '';
   let result;
   if (request.action === 'page') {
     const module = vm.runInContext('moduliApp_()', context).find((item) => item.id === request.module);
@@ -124,6 +126,25 @@ function run(request) {
     if (!allowed.has(request.method)) throw new Error('Operazione non consentita');
     const fn = vm.runInContext(request.method, context);
     result = fn(...(request.args || []));
+  } else if (request.action === 'cash_sources') {
+    const has = (name) => state[name].slice(1).some((row) => row.some((value) => value !== '' && value !== null && value !== undefined));
+    const cash = vm.runInContext('totaliCassa_()', context);
+    result = {
+      cash,
+      cells: {
+        M13: cash.t.vlt, M14: cash.t.sig, M15: cash.t.bar, M16: cash.t.fast,
+        M17: cash.t.sport, M21: cash.t.fiches, M22: cash.t.spese,
+        M23: cash.t.refill, AJ12: cash.t.dopoVlt,
+      },
+      available: {
+        M13: has('VLT') && has('BAR_POS') && has('ESATTORE'),
+        M14: has('BAR_POS') && has('DISTRIBUTORE_SIGA'),
+        M15: has('BAR_POS'), M16: has('FASTBET'),
+        M17: has('SPORT_VR_IPPICA') && has('ESATTORE'),
+        M21: has('FICHES'), M22: has('SPESE'),
+        M23: has('REFILL'), AJ12: has('VLT'),
+      },
+    };
   } else if (request.action === 'import') {
     const imported = vm.runInContext('datiTuttiImp_()', context);
     const targets = ['VLT', 'BAR_POS', 'SPORT_VR_IPPICA', 'FASTBET', 'DISTRIBUTORE_SIGA',

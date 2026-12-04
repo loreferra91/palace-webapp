@@ -21,6 +21,7 @@ class CashApiTest(unittest.TestCase):
         os.environ["PALACE_DB_PATH"] = str(Path(cls.temp_dir.name) / "test.sqlite3")
         os.environ["PALACE_ADMIN_EMAIL"] = "test-admin@palace.local"
         os.environ["PALACE_ADMIN_PASSWORD"] = "test-password"
+        os.environ["PALACE_CASH_SOURCE_MODE"] = "legacy"
         import main
 
         main.init_db()
@@ -37,6 +38,7 @@ class CashApiTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
+        os.environ.pop("PALACE_CASH_SOURCE_MODE", None)
         cls.temp_dir.cleanup()
 
     def test_cash_save_is_versioned_and_server_calculated(self) -> None:

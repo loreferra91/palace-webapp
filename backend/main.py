@@ -1523,7 +1523,7 @@ def expenses_summary_for_day(conn: sqlite3.Connection, day: str) -> dict[str, An
     return summary
 
 
-def derive_cash_system_cells(
+def derive_legacy_cash_system_cells(
     conn: sqlite3.Connection,
     operational_day_id: int,
 ) -> tuple[dict[str, Any], list[str], dict[str, str]]:
@@ -1607,6 +1607,53 @@ def derive_cash_system_cells(
             system_cells["U17"] = result
             provenance["U17"] = f"{module}.cash_cells.U17"
             break
+
+    return system_cells, missing, provenance
+
+
+def derive_cash_system_cells(
+    conn: sqlite3.Connection,
+    operational_day_id: int,
+) -> tuple[dict[str, Any], list[str], dict[str, str]]:
+    if os.getenv("PALACE_CASH_SOURCE_MODE") == "legacy":
+        return derive_legacy_cash_system_cells(conn, operational_day_id)
+    system_cells: dict[str, Any] = {}
+    provenance: dict[str, str] = {}
+    missing: list[str] = []
+    tbops_row = conn.execute("SELECT sheets_json FROM tbops_state WHERE id = 1").fetchone()
+    tbops_sources = run_tbops_runtime(
+        action="cash_sources",
+        user={"email": "conta-cassa@palace.local", "name": "Conta Cassa", "role": "admin"},
+        state=json.loads(tbops_row["sheets_json"]) if tbops_row else {},
+    )["result"]
+
+    setting_rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    configured_settings = {row["key"]: row["value"] for row in setting_rows}
+    for coordinate, source in SETTING_SOURCE_CONTRACT.items():
+        setting_key = source["setting"]
+        stored = configured_settings.get(setting_key)
+        if stored is None:
+            missing.append(f"{coordinate}: impostazione {setting_key} non configurata")
+            continue
+        try:
+            raw_value = json.loads(stored)
+            if isinstance(raw_value, bool) or raw_value in (None, ""):
+                raise ValueError
+            number = Decimal(str(raw_value).strip().replace(",", "."))
+            if not number.is_finite():
+                raise ValueError
+            system_cells[coordinate] = format(number.quantize(Decimal("0.01")), ".2f")
+            provenance[coordinate] = f"settings.{setting_key}"
+        except (InvalidOperation, TypeError, ValueError, json.JSONDecodeError):
+            missing.append(f"{coordinate}: impostazione {setting_key} non valida")
+
+    # I valori automatici provengono esclusivamente dai moduli Novità locali.
+    for coordinate, source in AUTOMATIC_SOURCE_CONTRACT.items():
+        if tbops_sources["available"].get(coordinate):
+            system_cells[coordinate] = str(tbops_sources["cells"][coordinate])
+            provenance[coordinate] = f"tbops.{source['module']}.{coordinate}"
+        else:
+            missing.append(f"{coordinate}: dati del modulo Novità non ancora presenti")
 
     return system_cells, missing, provenance
 
@@ -4009,6 +4056,14 @@ def run_tbops_runtime(
 def tbops_state(conn: sqlite3.Connection) -> tuple[dict[str, Any], int]:
     row = conn.execute("SELECT sheets_json, version FROM tbops_state WHERE id = 1").fetchone()
     return (json.loads(row["sheets_json"]), row["version"]) if row else ({}, 0)
+
+
+@app.get("/tbops/cash-sources")
+def get_tbops_cash_sources(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    with db() as conn:
+        state, version = tbops_state(conn)
+    output = run_tbops_runtime(action="cash_sources", user=user, state=state)
+    return {"result": output["result"], "version": version}
 
 
 @app.get("/tbops/page/{module}")

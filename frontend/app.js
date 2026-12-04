@@ -59,15 +59,15 @@ const CASH_PREREQUISITES = {
 };
 
 const navItems = [
-  ["tbops", "TB", "TB OPS · Nuova Conta Cassa"],
-  ["dashboard", "DB", "Dashboard precedente"],
-  ["inserimento", "IG", "Inserimento giornaliero"],
+  ["dashboard", "CC", "Conta Cassa"],
   ["vlt", "VL", "VLT"],
+  ["refill", "RF", "Refill"],
+  ["esattore", "ES", "Esattore"],
+  ["bar-pos", "BP", "Bar/POS/Sigarette"],
+  ["siga", "DS", "Distributore sigarette"],
   ["sport", "SP", "Sport/VR/Ippica"],
   ["fastbet", "FB", "Fastbet"],
-  ["bar-pos", "BP", "Bar/POS/Sigarette"],
-  ["esattore", "ES", "Esattore"],
-  ["refill", "RF", "Refill"],
+  ["gv", "GV", "Gratta & Vinci"],
   ["spese", "SF", "Spese/Fiches"],
   ["report", "RP", "Report"],
   ["admin", "AD", "Admin"],
@@ -221,9 +221,13 @@ function activate(route) {
   qsa(".view").forEach((view) => view.classList.toggle("active", view.id === target));
   qsa(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.route === target));
   const view = qs(`#${target}`);
-  if (target === "tbops") {
-    const frame = qs("#tbopsFrame");
-    if (frame && !frame.src) frame.src = "./tbops.html?m=cassa";
+  const moduleFrame = view?.querySelector(".module-iframe");
+  if (moduleFrame && !moduleFrame.getAttribute("src")) {
+    moduleFrame.src = `./tbops.html?m=${encodeURIComponent(moduleFrame.dataset.module)}`;
+  }
+  if (target === "dashboard" && token) {
+    renderDashboard();
+    updateCashPreview();
   }
   qs("#sectionTitle").textContent = view?.dataset.title || "Dashboard";
   qs("#sectionKicker").textContent = view?.dataset.kicker || "Operativita giornaliera";
@@ -476,15 +480,13 @@ async function renderDashboard() {
   const statusList = qs("#statusList");
   if (statusList) statusList.innerHTML = [["Backend API", "Connesso", "success"], ["Sessione utente", token ? "Autenticata" : "Non attiva", token ? "success" : "warning"], ["Master Log", "Audit backend append-only", "success"], ["Excel", "Formula Conta Cassa versionata", "success"]].map(([a,b,s]) => `<li><span class="pill ${s}"></span><div><strong>${a}</strong><small>${b}</small></div></li>`).join("");
   try {
-    const summary = await fetchReportSummary({ day_from: today, day_to: today }, "");
-    const cash = (summary.records || []).find((row) => row.module === "cash");
-    const totalRecords = (summary.coverage || []).reduce((sum, item) => sum + Number(item.records || 0), 0);
-    const vlt = summary.metrics?.vlt_netwin || {};
-    const cashStatus = cash?.status || "n.d.";
+    const { result } = await api("/tbops/cash-sources");
+    const available = result.available || {};
+    const ready = Object.values(available).filter(Boolean).length;
     const metrics = [
-      ["Stato quadratura", cashStatus, cash?.value == null ? "Nessuno snapshot Conta Cassa" : `J25 ${formatCurrency(cash.value)} · ultimo snapshot`],
-      ["VLT Netwin giornata", vlt.value == null ? "n.d." : formatCurrency(vlt.value), "Incassi − pagati · ultimo snapshot"],
-      ["Registrazioni correnti", totalRecords, `${summary.metrics?.covered_modules?.count || 0} moduli coperti · fonte backend`],
+      ["Sorgenti Conta Cassa", `${ready}/${Object.keys(available).length}`, "Saldi disponibili dai nuovi moduli"],
+      ["VLT da Esattore", available.M13 ? formatCurrency(result.cells.M13) : "n.d.", "Saldo del nuovo modulo Esattore"],
+      ["Sport/VR/Ippica", available.M17 ? formatCurrency(result.cells.M17) : "n.d.", "Saldo del nuovo modulo Sport"],
       ["Giornata", today, currentDayId ? `ID ${currentDayId}` : "da aprire"],
     ];
     const metricGrid = qs("#metricGrid");
@@ -493,7 +495,6 @@ async function renderDashboard() {
     const metricGrid = qs("#metricGrid");
     if (metricGrid) metricGrid.innerHTML = `<article class="metric-card"><span>KPI backend</span><strong>Non disponibili</strong><em>${escapeHtml(friendlyApiError(error))}</em></article>`;
   }
-  await renderReport();
 }
 
 function readNumber(form, name) {
@@ -1370,28 +1371,10 @@ function hydrateCashSession(records) {
 }
 
 async function refreshApiData() {
-  const modules = ["cash", "vlt", "sport", "fastbet", "bar-pos", "esattore", "refill", "spese-fiches"];
-  const batches = await Promise.all(modules.map((m) => api(`/${m}`).then((rows) => rows.map((r) => ({ ...r, module: m }))).catch(() => [])));
-  const records = batches.flat();
-  reportRecords = records;
+  const records = (await api("/cash").catch(() => [])).map((row) => ({ ...row, module: "cash" }));
   hydrateCashSession(records);
-  renderCashRows(records.filter((r) => r.module === "cash"));
-  renderVltRows(records.filter((r) => r.module === "vlt"));
-  renderSportRows(records.filter((r) => r.module === "sport"));
-  renderFastbetRows(records.filter((r) => r.module === "fastbet"));
-  renderEsattoreRows(records.filter((r) => r.module === "esattore"));
-  renderRefillRows(records.filter((r) => r.module === "refill"));
-  renderSpeseRows(records.filter((r) => r.module === "spese-fiches"));
-  const barRows = records.filter((r) => r.module === "bar-pos");
-  renderBarRows(barRows);
-  hydrateBarPosSession(barRows);
-  updateBarPreview();
-  updateVltPreview();
-  updateEsattorePreview();
-  updateRefillPreview();
-  await loadExpensesSummary();
+  renderCashRows(records);
   await renderDashboard();
-  await loadAwpMachines();
   const audit = await api("/audit-log").catch(() => []);
   renderAuditRows(audit);
   const recentActivity = qs("#recentActivity");
@@ -1942,26 +1925,36 @@ async function init() {
     loadExcelHistoryRows();
   });
   qs("#excelSpeseImportButton")?.addEventListener("click", applySpeseImport);
+  qs("#importNovitaHistory")?.addEventListener("click", async () => {
+    if (!confirm("Importare lo storico Novità nei nuovi moduli? I moduli devono essere vuoti.")) return;
+    const button = qs("#importNovitaHistory");
+    const status = qs("#importNovitaStatus");
+    button.disabled = true;
+    status.textContent = "Importazione in corso…";
+    try {
+      const response = await api("/tbops/import-history", { method: "POST" });
+      status.textContent = `Importate ${Object.values(response.result.imported).reduce((sum, count) => sum + count, 0)} righe. Aggiorna i moduli per vedere i dati.`;
+      await updateCashPreview();
+    } catch (error) {
+      status.textContent = `Importazione non eseguita: ${friendlyApiError(error)}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
   qs("#legacyExpensesRefreshButton")?.addEventListener("click", loadLegacyExpenseRecords);
   qs("#legacyExpensesRows")?.addEventListener("click", (event) => {
     const button = event.target.closest(".legacy-expense-action");
     if (button) changeLegacyExpenseDisposition(button);
   });
   updateCashPreview();
-  updateVltPreview();
-  updateEsattorePreview();
-  updateSportPreview();
-  updateFastbetPreview();
-  addRefillOperation();
-  updateRefillPreview();
-  updateSpesePreview();
-  updateBarPreview();
   try {
     await ensureLogin();
     const currentUser = await api("/users/me");
     currentUserRole = currentUser.role;
     qs("#sessionRole").textContent = `${currentUser.name} · ${currentUser.role}`;
-    activate(new URLSearchParams(location.search).get("legacy") === "1" ? "dashboard" : "tbops");
+    qs("#importNovitaHistory").hidden = !["admin", "manager"].includes(currentUserRole);
+    const requestedModule = new URLSearchParams(location.search).get("module");
+    activate(navItems.some(([route]) => route === requestedModule) ? requestedModule : "dashboard");
     await loadSettings();
     await loadLegacyExpenseRecords();
     if (["admin", "manager"].includes(currentUserRole)) await loadFullExcelImportPreview();

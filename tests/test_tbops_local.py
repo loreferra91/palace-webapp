@@ -31,6 +31,9 @@ class TbopsLocalTest(unittest.TestCase):
         self.temp.cleanup()
 
     def test_all_new_pages_render_and_history_feeds_cash(self) -> None:
+        empty_sources = self.client.get("/tbops/cash-sources", headers=self.headers)
+        self.assertEqual(empty_sources.status_code, 200, empty_sources.text)
+        self.assertFalse(any(empty_sources.json()["result"]["available"].values()))
         for module in ("vlt", "refill", "esattore", "bar", "siga", "sport", "fastbet", "gv", "spese", "cassa", "report"):
             response = self.client.get(f"/tbops/page/{module}", headers=self.headers)
             self.assertEqual(response.status_code, 200, response.text)
@@ -39,6 +42,9 @@ class TbopsLocalTest(unittest.TestCase):
         self.assertEqual(imported.status_code, 200, imported.text)
         self.assertEqual(imported.json()["result"]["imported"]["VLT"], 341)
         self.assertEqual(imported.json()["result"]["cash"]["t"]["gv"], -23)
+        live_sources = self.client.get("/tbops/cash-sources", headers=self.headers)
+        self.assertEqual(live_sources.status_code, 200, live_sources.text)
+        self.assertEqual(live_sources.json()["result"]["cells"]["M13"], -442.95)
         second = self.client.post("/tbops/import-history", headers=self.headers)
         self.assertEqual(second.status_code, 422)
         cash = self.client.post("/tbops/call", headers=self.headers,
@@ -46,6 +52,20 @@ class TbopsLocalTest(unittest.TestCase):
         self.assertEqual(cash.status_code, 200, cash.text)
         self.assertEqual(cash.json()["result"]["tot"]["sport"], 17522.84)
         self.assertEqual(cash.json()["result"]["tot"]["refill"], 400)
+        day = self.client.post("/operational-days", headers=self.headers,
+                               json={"day": "2026-12-04", "status": "open"})
+        self.assertEqual(day.status_code, 201, day.text)
+        with main.db() as conn:
+            cells, missing, provenance = main.derive_cash_system_cells(conn, day.json()["id"])
+        self.assertEqual(cells["M13"], "-442.95")
+        self.assertEqual(cells["M14"], "4019.05")
+        self.assertEqual(cells["M16"], "511.14")
+        self.assertEqual(cells["M17"], "17522.84")
+        self.assertEqual(cells["M21"], "120")
+        self.assertEqual(cells["M23"], "400")
+        self.assertEqual(cells["AJ12"], "0")
+        self.assertFalse(any(item.startswith("M13:") for item in missing))
+        self.assertEqual(provenance["M13"], "tbops.esattore.M13")
 
     def test_saved_gratta_vinci_updates_new_cash_and_is_audited(self) -> None:
         save = self.client.post("/tbops/call", headers=self.headers,

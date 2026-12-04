@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Palace | Console Operativa</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23d5a347'/%3E%3Cpath d='M20 48V16h15c8 0 13 4 13 11s-5 12-14 12h-6v9zm8-16h6c4 0 6-2 6-5s-2-4-6-4h-6z' fill='%2317241f'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css?v=20261026-kpi-semantics-2" />
+  </head>
+  <body>
+    <div class="login-gate" id="loginGate" hidden>
+      <form class="login-card" id="loginForm">
+        <div class="brand login-brand"><span class="brand-mark">P</span><div><strong>Palace</strong><span>Accesso alla console operativa</span></div></div>
+        <label>Email <input name="email" type="email" autocomplete="username" required /></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+        <p class="login-error" id="loginError" role="alert"></p>
+        <button class="primary-button" type="submit">Accedi</button>
+      </form>
+    </div>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Navigazione principale">
+        <div class="brand">
+          <span class="brand-mark">P</span>
+          <div>
+            <strong>Palace</strong>
+            <span>Webapp gestionale</span>
+          </div>
+        </div>
+
+        <nav class="nav-list" id="mainNav"></nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button class="icon-button mobile-only" id="menuToggle" type="button" aria-label="Apri menu">
+            <span></span>
+            <span></span>
+            <span></span>
+          </button>
+
+          <div class="page-heading">
+            <p id="sectionKicker">Operativita giornaliera</p>
+            <h1 id="sectionTitle">Dashboard</h1>
+          </div>
+
+          <div class="session-panel" aria-label="Stato login">
+            <div class="session-meta">
+              <span class="status-dot"></span>
+              <span id="sessionRole">Sessione non autenticata</span>
+            </div>
+            <button class="secondary-button" id="logoutButton" type="button">Esci</button>
+          </div>
+        </header>
+
+        <main class="content">
+          <section class="view" id="inserimento" data-title="Inserimento giornaliero" data-kicker="Prima nota">
+            <div id="dailyEntryRoot" aria-live="polite">Caricamento inserimento giornaliero…</div>
+          </section>
+
+          <section class="view active" id="dashboard" data-title="Dashboard" data-kicker="Conteggio cassaforte">
+            <div class="metric-grid dashboard-kpis" id="metricGrid"></div>
+            <form id="cashForm" class="cash-dashboard" autocomplete="off">
+              <div class="cash-dashboard-title">
+                <div>
+                  <h2>CONTA CASSA</h2>
+                  <p>Le celle gialle senza formula sono modificabili. Tutti gli altri valori sono calcolati o importati dai comparti.</p>
+                </div>
+                <div class="cash-dashboard-meta">
+                  <label>Data <input class="meta-readonly" data-label="Data operativa" name="gg" type="date" readonly /></label>
+                  <label>Turno <select class="meta-readonly" data-label="Turno" name="shift" disabled><option value="giorno">Giorno</option></select></label>
+                  <input name="operator_id" type="hidden" value="1" />
+                </div>
+              </div>
+
+              <div class="cash-board-grid">
+                <section class="excel-block coins-block">
+                  <h3>MONETE</h3>
+                  <div class="cash-table coin-table">
+                    <div class="cash-row cash-head"><span></span><span>TAGLIO</span><span>PEZZI</span><span>TOTALE</span></div>
+                    <div class="coin-group sealed">SIGILLATE</div>
+                    <div class="cash-row"><span></span><strong>0,01 €</strong><input class="editable-cell" data-label="Sigillate 0,01 €" name="sealed_coin_001" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_001">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,02 €</strong><input class="editable-cell" data-label="Sigillate 0,02 €" name="sealed_coin_002" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_002">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,05 €</strong><input class="editable-cell" data-label="Sigillate 0,05 €" name="sealed_coin_005" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_005">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,10 €</strong><input class="editable-cell" data-label="Sigillate 0,10 €" name="sealed_coin_010" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_010">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,20 €</strong><input class="editable-cell" data-label="Sigillate 0,20 €" name="sealed_coin_020" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_020">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>2,00 €</strong><input class="editable-cell" data-label="Sigillate 2,00 €" name="sealed_coin_2" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_2">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>1,00 €</strong><input class="editable-cell" data-label="Sigillate 1,00 €" name="sealed_coin_1" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_1">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,50 €</strong><input class="editable-cell" data-label="Sigillate 0,50 €" name="sealed_coin_050" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_050">€ 0,00</output></div>
+                    <div class="coin-group loose">SFUSE</div>
+                    <div class="cash-row"><span></span><strong>2,00 €</strong><input class="editable-cell" data-label="Sfuse 2,00 €" name="loose_coin_2" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_2">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>1,00 €</strong><input class="editable-cell" data-label="Sfuse 1,00 €" name="loose_coin_1" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_1">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,50 €</strong><input class="editable-cell" data-label="Sfuse 0,50 €" name="loose_coin_050" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_050">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,20 €</strong><input class="editable-cell" data-label="Sfuse 0,20 €" name="loose_coin_020" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_020">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,10 €</strong><input class="editable-cell" data-label="Sfuse 0,10 €" name="loose_coin_010" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_010">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,05 €</strong><input class="editable-cell" data-label="Sfuse 0,05 €" name="loose_coin_005" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_005">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,02 €</strong><input class="editable-cell" data-label="Sfuse 0,02 €" name="loose_coin_002" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_002">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,01 €</strong><input class="editable-cell" data-label="Sfuse 0,01 €" name="loose_coin_001" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_001">€ 0,00</output></div>
+                    <div class="cash-row total-row"><strong>TOTALE MONETE</strong><span></span><span></span><output id="coinTotal">€ 0,00</output></div>
+                  </div>
+                </section>
+
+                <section class="excel-block notes-block">
+                  <h3>BANCONOTE</h3>
+                  <div class="cash-table note-table">
+                    <div class="cash-row cash-head"><span>TAGLIO</span><span>PEZZI</span><span>TOTALE</span></div>
+                    <div class="cash-row"><strong>500,00 €</strong><input class="editable-cell" data-label="Banconote 500 €" name="note_500" type="number" min="0" step="1" value="0" /><output data-line="note_500">€ 0,00</output></div>
+                    <div class="cash-row"><strong>200,00 €</strong><input class="editable-cell" data-label="Banconote 200 €" name="note_200" type="number" min="0" step="1" value="0" /><output data-line="note_200">€ 0,00</output></div>
+                    <div class="cash-row"><strong>100,00 €</strong><input class="editable-cell" data-label="Banconote 100 €" name="note_100" type="number" min="0" step="1" value="0" /><output data-line="note_100">€ 0,00</output></div>
+                    <div class="cash-row"><strong>50,00 €</strong><input class="editable-cell" data-label="Banconote 50 €" name="note_50" type="number" min="0" step="1" value="0" /><output data-line="note_50">€ 0,00</output></div>
+                    <div class="cash-row"><strong>20,00 €</strong><input class="editable-cell" data-label="Banconote 20 €" name="note_20" type="number" min="0" step="1" value="0" /><output data-line="note_20">€ 0,00</output></div>
+                    <div class="cash-row"><strong>10,00 €</strong><input class="editable-cell" data-label="Banconote 10 €" name="note_10" type="number" min="0" step="1" value="0" /><output data-line="note_10">€ 0,00</output></div>
+                    <div class="cash-row"><strong>5,00 €</strong><input class="editable-cell" data-label="Banconote 5 €" name="note_5" type="number" min="0" step="1" value="0" /><output data-line="note_5">€ 0,00</output></div>
+                    <div class="cash-row total-row"><strong>TOTALE BANCONOTE</strong><span></span><output id="banknoteTotal">€ 0,00</output></div>
+                  </div>
+
+                  <div class="cash-totals">
+                    <div><span>TOTALE CASSAFORTE<small>BANC. + MON. + NOVOCASH + RETTIFICHE</small></span><strong id="cashTotal">€ 0,00</strong></div>
+                    <div><span>TOT. SOLDI DA AVERE</span><strong id="cashExpected">€ 0,00</strong></div>
+                    <div class="quadrature"><span>QUADRATURA</span><strong id="cashDiff">€ 0,00</strong></div>
+                  </div>
+                </section>
+
+                <section class="excel-block drawers-block">
+                  <h3>CASSETTI</h3>
+                  <div class="cash-table drawer-table">
+                    <div class="cash-row cash-head"><span>TIPO</span><span>IMPORTO</span></div>
+                    <label class="cash-row"><span>NOVOCASH</span><input class="editable-cell" data-label="Novocash" name="drawer_novocash" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row ticket"><span>TICKET VLT/POS</span><input class="editable-cell" data-label="Ticket VLT/POS" name="drawer_ticket_vlt_pos" type="number" step="0.01" value="0" /></label>
+                    <div class="cash-row muted-row"><span>VERIF. SIGA.</span><output data-readonly="drawer_verifica_sigarette">n.d.</output></div>
+                    <div class="cash-row vlt-row"><span>VLT</span><output data-readonly="drawer_vlt">n.d.</output></div>
+                    <div class="cash-row cigarette-row"><span>SIGARETTE</span><output data-readonly="drawer_sigarette">n.d.</output></div>
+                    <div class="cash-row bar-row"><span>BAR</span><output data-readonly="drawer_bar">n.d.</output></div>
+                    <div class="cash-row fastbet-row"><span>FASTBET</span><output data-readonly="drawer_fastbet">n.d.</output></div>
+                    <div class="cash-row sport-row"><span>SPORT/VR/IPP.</span><output data-readonly="drawer_sport_vr_ippica">n.d.</output></div>
+                  </div>
+
+                  <div class="cash-table system-table">
+                    <div class="cash-row fund-row"><span>FONDO CASSA</span><output data-readonly="drawer_fondo_cassa">n.d.</output></div>
+                    <div class="cash-row due-row"><span>DA VERSARE</span><output data-readonly="drawer_da_versare">n.d.</output></div>
+                    <div class="cash-row"><span>FICHES</span><output data-readonly="drawer_fiches">€ 0,00</output></div>
+                    <div class="cash-row"><span>CONTA SPESE</span><output data-readonly="drawer_conta_spese">€ 0,00</output></div>
+                    <div class="cash-row"><span>CONTA REFILL</span><output data-readonly="drawer_conta_refill">€ 0,00</output></div>
+                    <div class="cash-row"><span>STEFANO</span><output data-readonly="drawer_stefano">n.d.</output></div>
+                    <div class="cash-row"><span>PROBL. TECNICI</span><output data-readonly="drawer_problemi_tecnici">€ 0,00</output></div>
+                    <div class="cash-row"><span>SOVVENZIONE DA SEDE</span><output data-readonly="drawer_sovvenzione_sede">n.d.</output></div>
+                    <div class="cash-row formula-warning"><span>FORMULA U17</span><output data-readonly="formula_u17">n.d.</output></div>
+                  </div>
+                </section>
+
+                <section class="excel-block shift-block">
+                  <h3>TURNO</h3>
+                  <div class="cash-table adjustment-table">
+                    <label class="cash-row"><span>SCHEDINE DA REF.</span><input class="editable-cell" data-label="Schedine da refertare" name="adj_schedine_da_refill" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>TKT PAGATI</span><input class="editable-cell" data-label="Ticket pagati" name="adj_ticket_pagati" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>SCASS. VLT/SELF</span><input class="editable-cell" data-label="Scassettamento VLT/Self" name="adj_scasso_vlt_self" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>DIFF VLT</span><input class="editable-cell" data-label="Differenza VLT" name="adj_differenza_vlt" type="number" step="0.01" value="0" /></label>
+                    <div class="cash-row secondary-input"><span>ACCONTO BET1</span><output data-cell="P14">n.d.</output></div>
+                    <div class="cash-row secondary-input"><span>ACCONTO BET2</span><output data-cell="P15">n.d.</output></div>
+                    <div class="cash-row secondary-input"><span>ACCONTO BET3</span><output data-cell="P16">n.d.</output></div>
+                    <div class="cash-row secondary-input"><span>ACCONTO VLT</span><output data-cell="P17">n.d.</output></div>
+                    <div class="cash-row secondary-input"><span>ACCONTO BAR</span><output data-cell="P18">n.d.</output></div>
+                  </div>
+
+                  <div class="cash-table refill-table">
+                    <label class="cash-row"><span>REFILL/SCASS. BET1</span><input class="editable-cell" data-label="Refill/Scass. BET1" name="adj_refill_bet1" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>REFILL/SCASS. BET2</span><input class="editable-cell" data-label="Refill/Scass. BET2" name="adj_refill_bet2" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>REFILL/SCASS. BET3</span><input class="editable-cell" data-label="Refill/Scass. BET3" name="adj_refill_bet3" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>REFILL VLT</span><input class="editable-cell" data-label="Refill VLT" name="adj_refill_vlt" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>NOVO BLOCCATA</span><input class="editable-cell" data-label="Novo bloccata" name="adj_novo_bloccata" type="number" step="0.01" value="0" /></label>
+                  </div>
+                </section>
+              </div>
+
+              <div class="cash-dashboard-footer">
+                <div class="day-greeting"><span>Buon</span><strong id="cashDateLabel">10 ottobre 2026</strong></div>
+                <div class="payment-status" id="cashPaymentStatus">OGGI NESSUN VERSAMENTO</div>
+              </div>
+              <div class="cash-actions">
+                <p><span class="yellow-swatch"></span> 34 celle modificabili <span class="readonly-swatch"></span> Solo lettura e alimentato dagli altri moduli <strong id="cashSaveStatus">Non salvato</strong></p>
+                <button class="primary-button" type="submit">Registra conta cassa</button>
+              </div>
+              <div class="cash-source-warning" id="cashSourceWarning" hidden></div>
+              <details class="cash-prerequisites" id="cashPrerequisites">
+                <summary id="cashPrerequisitesSummary">Prerequisiti quadratura</summary>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Cella</th><th>Voce</th><th>Valore</th><th>Origine / azione richiesta</th><th>Stato</th></tr></thead>
+                    <tbody id="cashPrerequisitesRows"></tbody>
+                  </table>
+                </div>
+              </details>
+            </form>
+
+            <section class="cash-history panel">
+              <div class="panel-header"><div><p class="eyebrow">Storico</p><h2>Ultime registrazioni</h2></div><button class="ghost-button" data-route="master-log" type="button">Apri log completo</button></div>
+              <div class="table-wrap"><table><thead><tr><th>GG</th><th>Totale cassaforte</th><th>Da avere</th><th>Quadratura</th><th>Stato</th></tr></thead><tbody id="cashRows"></tbody></table></div>
+            </section>
+          </section>
+
+          <section class="view" id="vlt" data-title="VLT" data-kicker="Terminali e incassi">
+            <div class="split-grid">
+              <article class="panel form-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">VLT</p>
+                    <h2>Lettura provider</h2>
+                  </div>
+                </div>
+                <form class="dense-form" id="vltForm">
+                  <label>GG <input class="editable-cell" name="gg" type="date" value="2026-10-10" /></label>
+                  <p class="source-status" id="vltSourceStatus">Il saldo dopo cut-off precedente viene acquisito automaticamente.</p>
+
+                  <h3 class="form-section-title">Novomatic</h3>
+                  <label>Bill in prima <input class="editable-cell" name="novomatic_before_bill_in" type="number" step="0.01" value="8240" /></label>
+                  <label>Total payout prima <input class="editable-cell" name="novomatic_before_total_payout" type="number" step="0.01" value="6910" /></label>
+                  <label>Bet prima <input class="editable-cell" name="novomatic_before_bet" type="number" step="0.01" value="11380" /></label>
+                  <label>Bill in dopo 02:00 <input class="editable-cell" name="novomatic_after_bill_in" type="number" step="0.01" value="0" /></label>
+                  <label>Total payout dopo 02:00 <input class="editable-cell" name="novomatic_after_total_payout" type="number" step="0.01" value="0" /></label>
+                  <label>Bet dopo 02:00 <input class="editable-cell" name="novomatic_after_bet" type="number" step="0.01" value="0" /></label>
+
+                  <h3 class="form-section-title">Spielo</h3>
+                  <label>Incasso den prima <input class="editable-cell" name="spielo_before_incasso_den" type="number" step="0.01" value="0" /></label>
+                  <label>Paga prima <input class="editable-cell" name="spielo_before_paga" type="number" step="0.01" value="0" /></label>
+                  <label>Incasso den dopo 02:00 <input class="editable-cell" name="spielo_after_incasso_den" type="number" step="0.01" value="0" /></label>
+                  <label>Paga dopo 02:00 <input class="editable-cell" name="spielo_after_paga" type="number" step="0.01" value="0" /></label>
+
+                  <h3 class="form-section-title">Inspired</h3>
+                  <label>Banconote in prima <input class="editable-cell" name="inspired_before_banconote_in" type="number" step="0.01" value="0" /></label>
+                  <label>Biglietti riscossi prima <input class="editable-cell" name="inspired_before_biglietti_riscossi" type="number" step="0.01" value="0" /></label>
+                  <label>Bet prima <input class="editable-cell" name="inspired_before_bet" type="number" step="0.01" value="0" /></label>
+                  <label>Banconote in dopo 00:00 <input class="editable-cell" name="inspired_after_banconote_in" type="number" step="0.01" value="0" /></label>
+                  <label>Biglietti riscossi dopo 00:00 <input class="editable-cell" name="inspired_after_biglietti_riscossi" type="number" step="0.01" value="0" /></label>
+                  <label>Bet dopo 00:00 <input class="editable-cell" name="inspired_after_bet" type="number" step="0.01" value="0" /></label>
+
+                  <h3 class="form-section-title">WMG</h3>
+                  <label>Note in prima <input class="editable-cell" name="wmg_before_note_in" type="number" step="0.01" value="0" /></label>
+                  <label>Total paid prima <input class="editable-cell" name="wmg_before_total_paid" type="number" step="0.01" value="0" /></label>
+                  <label>Total bet prima <input class="editable-cell" name="wmg_before_total_bet" type="number" step="0.01" value="0" /></label>
+                  <label>Note in dopo 02:00 <input class="editable-cell" name="wmg_after_note_in" type="number" step="0.01" value="0" /></label>
+                  <label>Total paid dopo 02:00 <input class="editable-cell" name="wmg_after_total_paid" type="number" step="0.01" value="0" /></label>
+                  <label>Total bet dopo 02:00 <input class="editable-cell" name="wmg_after_total_bet" type="number" step="0.01" value="0" /></label>
+
+                  <h3 class="form-section-title">Ares / Next</h3>
+                  <label>Bill in prima <input class="editable-cell" name="ares_before_bill_in" type="number" step="0.01" value="0" /></label>
+                  <label>Redeemed tickets prima <input class="editable-cell" name="ares_before_redeemed_tickets" type="number" step="0.01" value="0" /></label>
+                  <label>Total bet prima <input class="editable-cell" name="ares_before_total_bet" type="number" step="0.01" value="0" /></label>
+                  <label>Bill in dopo 00:00 <input class="editable-cell" name="ares_after_bill_in" type="number" step="0.01" value="0" /></label>
+                  <label>Redeemed tickets dopo 00:00 <input class="editable-cell" name="ares_after_redeemed_tickets" type="number" step="0.01" value="0" /></label>
+                  <label>Total bet dopo 00:00 <input class="editable-cell" name="ares_after_total_bet" type="number" step="0.01" value="0" /></label>
+
+                  <h3 class="form-section-title">Note</h3>
+                  <label>Note <input class="editable-cell" name="notes" value="Lettura VLT turno" /></label>
+                  <button class="primary-button wide" type="submit">Registra VLT</button>
+                </form>
+              </article>
+              <article class="panel table-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">VLT</p>
+                    <h2>Movimenti terminali</h2>
+                  </div>
+                  <strong id="vltNetPreview">EUR 0,00</strong>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Provider</th><th>Bill in</th><th>Payout</th><th>Bet</th><th>Incasso</th><th>Stato</th></tr></thead>
+                    <tbody id="vltRows"></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="sport" data-title="Sport/VR/Ippica" data-kicker="Scommesse">
+            <div class="split-grid">
+              <article class="panel form-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Riconciliazione giornaliera</p>
+                    <h2>Sport / Virtual / Ippica</h2>
+                  </div>
+                  <span class="pill neutral" id="sportFormulaVersion">Formula in caricamento</span>
+                </div>
+                <p class="source-status" id="sportSourceStatus">F viene calcolato dal server e alimenta il giornaliero Sport dell'Esattore. I dati di prodotto restano informativi.</p>
+                <form class="dense-form" id="sportForm">
+                  <label>GG <input class="editable-cell" name="gg" type="date" value="2026-10-10" /></label>
+                  <p class="source-status">Sono selezionabili ieri, oggi e domani; la data indica la giornata di competenza.</p>
+                  <h3 class="form-section-title">Saldo operatori</h3>
+                  <label>Prima delle 00:00 (D) <input class="editable-cell" name="operator_previous" type="number" step="0.01" value="0" /></label>
+                  <label>Dopo le 00:00 (E) <input class="editable-cell" name="operator_current" type="number" step="0.01" value="0" /></label>
+                  <div class="sport-entry-grid">
+                    <fieldset class="sport-product-card sport-product">
+                      <legend>Sport</legend>
+                      <label>Netto (I) <input class="editable-cell" name="sport_net" type="number" step="0.01" value="0" /></label>
+                      <label>Pagato (K) <input class="editable-cell" name="sport_paid" type="number" step="0.01" value="0" /></label>
+                    </fieldset>
+                    <fieldset class="sport-product-card virtual-product">
+                      <legend>Virtual</legend>
+                      <label>Netto (O) <input class="editable-cell" name="virtual_net" type="number" step="0.01" value="0" /></label>
+                      <label>Pagato (Q) <input class="editable-cell" name="virtual_paid" type="number" step="0.01" value="0" /></label>
+                    </fieldset>
+                    <fieldset class="sport-product-card ippica-product">
+                      <legend>Ippica</legend>
+                      <label>Netto (U) <input class="editable-cell" name="ippica_net" type="number" step="0.01" value="0" /></label>
+                      <label>Pagato (W) <input class="editable-cell" name="ippica_paid" type="number" step="0.01" value="0" /></label>
+                    </fieldset>
+                  </div>
+                  <label>Riferimento <input class="editable-cell" name="reference" placeholder="Ticket o chiusura piattaforma" /></label>
+                  <label>Note <input class="editable-cell" name="notes" /></label>
+                  <button class="primary-button wide" type="submit">Registra snapshot Sport/VR/Ippica</button>
+                </form>
+              </article>
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Calcolo backend</p>
+                    <h2>Giornaliero contabile e dati informativi</h2>
+                  </div>
+                  <strong id="sportCheckPreview">DATO MANCANTE</strong>
+                </div>
+                <div class="metric-grid compact sport-metrics">
+                  <article class="metric-card"><span>Giornaliero contabile F</span><strong id="sportOperatorPreview">n.d.</strong><em>Inviato a Esattore J</em></article>
+                  <article class="metric-card"><span>Totale informativo AA</span><strong id="sportCalculatedPreview">n.d.</strong><em>I+O+U−K−Q−W</em></article>
+                  <article class="metric-card"><span>Sport informativo</span><strong id="sportReportedPreview">n.d.</strong><em>I−K</em></article>
+                  <article class="metric-card"><span>Virtual + Ippica</span><strong id="sportDeltaPreview">n.d.</strong><em>O−Q+U−W</em></article>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>GG</th><th>Giornaliero F</th><th>Totale informativo AA</th><th>Giorno E precedente</th><th>Stato</th></tr></thead>
+                    <tbody id="sportRows"></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="fastbet" data-title="Fastbet" data-kicker="Terminali self-service">
+            <div class="split-grid fastbet-workspace">
+              <article class="panel form-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">FASTBET-TICKET STAMPATI</p>
+                    <h2>Movimenti giornalieri</h2>
+                  </div>
+                  <strong id="fastbetFormulaVersion">Formula in caricamento</strong>
+                </div>
+                <form class="dense-form" id="fastbetForm">
+                  <label>GG <input class="editable-cell" name="gg" type="date" value="2026-10-10" /></label>
+                  <label>Ricarica C <input class="editable-cell" name="ricarica" type="number" step="0.01" value="0" /></label>
+                  <label>Prelievo D <input class="editable-cell" name="prelievo" type="number" step="0.01" value="0" /></label>
+                  <label>Versamento F <input class="editable-cell" name="versamento" type="number" step="0.01" value="0" /></label>
+                  <label>Ticket VLT stampati <input class="editable-cell" name="ticket_vlt_stampati" type="number" step="0.01" value="0" /></label>
+                  <label>Riferimento <input class="editable-cell" name="reference" placeholder="facoltativo" /></label>
+                  <label>Note <input class="editable-cell" name="notes" placeholder="facoltative" /></label>
+                  <button class="primary-button wide" type="submit">Registra snapshot Fastbet</button>
+                </form>
+              </article>
+              <article class="panel table-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Controllo Excel</p>
+                    <h2>Saldo Fastbet</h2>
+                  </div>
+                  <strong id="fastbetSourceStatus">IN ATTESA</strong>
+                </div>
+                <div class="metric-grid compact fastbet-metrics">
+                  <article class="metric-card"><span>Ricarica − prelievo E</span><strong id="fastbetDifferencePreview">n.d.</strong><em>C−D</em></article>
+                  <article class="metric-card"><span>Movimento del giorno</span><strong id="fastbetDailyPreview">n.d.</strong><em>E−F</em></article>
+                  <article class="metric-card"><span>Cassetto Fastbet M16</span><strong id="fastbetBalancePreview">n.d.</strong><em>H384 = E384+F384</em></article>
+                  <article class="metric-card"><span>Ticket stampati J384</span><strong id="fastbetTicketsPreview">n.d.</strong><em>Separati dal saldo Fastbet</em></article>
+                </div>
+                <p class="fastbet-scroll-hint">Scorri orizzontalmente per vedere tutto lo storico.</p>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>GG</th><th>Ricarica</th><th>Prelievo</th><th>Versamento</th><th>H384</th><th>Stato</th></tr></thead>
+                    <tbody id="fastbetRows"></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="bar-pos" data-title="Bar/POS/Sigarette" data-kicker="Foglio BAR - POS - SIGARETTE">
+            <div class="split-grid">
+              <article class="panel form-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">BAR</p>
+                    <h2>Venduto, omaggio, versamento</h2>
+                  </div>
+                </div>
+                <form class="dense-form" id="barPosForm">
+                  <label>GG <input class="editable-cell" name="gg" type="date" value="2026-10-10" /></label>
+                  <label>Bar venduto <input class="editable-cell" name="bar_venduto" type="number" step="0.01" value="0" /></label>
+                  <label>Bar omaggio <input class="editable-cell" name="bar_omaggio" type="number" step="0.01" value="0" /></label>
+                  <label>Bar versamento <input class="editable-cell" name="bar_versamento" type="number" step="0.01" value="0" /></label>
+                  <label>POS bar <input class="editable-cell" name="bar_pos" type="number" step="0.01" value="0" /></label>
+                  <label>POS 2 prima 00:00 <input class="editable-cell" name="pos2_prima_00" type="number" step="0.01" value="0" /></label>
+                  <label>POS 3 prima 00:00 <input class="editable-cell" name="pos3_prima_00" type="number" step="0.01" value="0" /></label>
+                  <label>POS 4 prima 00:00 <input class="editable-cell" name="pos4_prima_00" type="number" step="0.01" value="0" /></label>
+                  <label>POS 4 dopo 00:00 <input class="editable-cell" name="pos4_dopo_00" type="number" step="0.01" value="0" /></label>
+                  <label>Sigarette venduto <input class="editable-cell" name="sigarette_venduto" type="number" step="0.01" value="0" /></label>
+                  <label>Sigarette versamento <input class="editable-cell" name="sigarette_versamento" type="number" step="0.01" value="0" /></label>
+                  <label>Distributore venduto <input class="editable-cell" name="distributore_venduto" type="number" step="0.01" value="0" /></label>
+                  <label>Distributore scontrini resto <input class="editable-cell" name="distributore_scontrini_resto" type="number" step="0.01" value="0" /></label>
+                  <label>Distributore prelievo <input class="editable-cell" name="distributore_prelievo" type="number" step="0.01" value="0" /></label>
+                  <label>Distributore POS <input class="editable-cell" name="distributore_pos" type="number" step="0.01" value="0" /></label>
+                  <button class="primary-button wide" type="submit">Registra su API</button>
+                </form>
+              </article>
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">POS / SIGARETTE</p>
+                    <h2>Totali calcolati dal turno</h2>
+                  </div>
+                  <span class="pill warning" id="barPosStatus">Anteprima server in attesa</span>
+                </div>
+                <div class="metric-grid compact">
+                  <article class="metric-card"><span>Tot. per turno</span><strong id="barTurnoTotale">EUR 0,00</strong><em>POS2+POS3+POS4 prima+dopo</em></article>
+                  <article class="metric-card"><span>Tot. per esattore</span><strong id="barEsattoreTotale">EUR 0,00</strong><em>Allineato formula Excel</em></article>
+                  <article class="metric-card"><span>Versamenti</span><strong id="barVersamentiTotale">EUR 0,00</strong><em>Bar + sigarette</em></article>
+                  <article class="metric-card"><span>Saldo Bar</span><strong id="barSaldoTotale">EUR 0,00</strong><em>C384-E384-F384</em></article>
+                  <article class="metric-card"><span>Saldo Sigarette</span><strong id="sigaretteSaldoTotale">EUR 0,00</strong><em>Q384-R384+J3 distributore</em></article>
+                </div>
+                <div class="table-wrap top-gap">
+                  <table>
+                    <thead><tr><th>GG</th><th>Bar venduto</th><th>POS turno</th><th>Sigarette</th><th>Stato</th></tr></thead>
+                    <tbody id="barPosRows"></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="esattore" data-title="Esattore" data-kicker="Prelievi e firme">
+            <div class="split-grid">
+              <article class="panel form-panel">
+                <div class="panel-header">
+                  <div><p class="eyebrow">Riconciliazione Excel</p><h2>Registro Esattore</h2></div>
+                  <span class="pill neutral" id="esattoreFormulaVersion">Formula in caricamento</span>
+                </div>
+                <form class="dense-form" id="esattoreForm">
+                  <label>GG <input class="editable-cell" name="gg" type="date" value="2026-10-10" /></label>
+                  <p class="source-status" id="esattoreSourceStatus">VLT, POS e Sport vengono acquisiti automaticamente dalle rispettive sorgenti convalidate.</p>
+
+                  <h3 class="form-section-title">Sorgenti automatiche</h3>
+                  <label>VLT (C) <output class="calculated-field" id="esattoreC">n.d.</output></label>
+                  <label>POS (H) <output class="calculated-field" id="esattoreH">n.d.</output></label>
+                  <label>G. VLT (I = C-H) <output class="calculated-field" id="esattoreI">n.d.</output></label>
+                  <label>G. Sport (J) <output class="calculated-field" id="esattoreJ">n.d.</output></label>
+
+                  <h3 class="form-section-title">Movimenti manuali Excel</h3>
+                  <label>Versa Bar (D) <input class="editable-cell" name="versa_bar" type="number" step="0.01" value="0" /></label>
+                  <label>Refill Slot <input class="editable-cell" name="refill_slot" type="number" step="0.01" value="0" /></label>
+                  <label>Versa Online <input class="editable-cell" name="versa_online" type="number" step="0.01" value="0" /></label>
+                  <label>Versato VLT <input class="editable-cell" name="versato_vlt" type="number" step="0.01" value="0" /></label>
+                  <label>Versato Sport <input class="editable-cell" name="versato_sport" type="number" step="0.01" value="0" /></label>
+                  <label>Varie <input class="editable-cell" name="varie" type="number" step="0.01" value="0" /></label>
+                  <label>Bonifico Sport 1 (V) <input class="editable-cell" name="bonifico_sport_1" type="number" step="0.01" value="0" /></label>
+                  <label>Bonifico Sport 2 (W) <input class="editable-cell" name="bonifico_sport_2" type="number" step="0.01" value="0" /></label>
+                  <label>Bonifico VLT 1 (X) <input class="editable-cell" name="bonifico_vlt_1" type="number" step="0.01" value="0" /></label>
+                  <label>Bonifico VLT 2 (Y) <input class="editable-cell" name="bonifico_vlt_2" type="number" step="0.01" value="0" /></label>
+
+                  <h3 class="form-section-title">Calcoli del periodo</h3>
+                  <label>Dovuto VLT (K) <output class="calculated-field" id="esattoreK">n.d.</output></label>
+                  <label>Versa VLT con carry (L) <output class="calculated-field" id="esattoreL">n.d.</output></label>
+                  <label>Dovuto Sport (M) <output class="calculated-field" id="esattoreM">n.d.</output></label>
+                  <label>Versa Sport con carry (N) <output class="calculated-field" id="esattoreN">n.d.</output></label>
+
+                  <h3 class="form-section-title">Verbale</h3>
+                  <label>Esattore <input class="editable-cell" name="esattore" value="Nadia Conti" /></label>
+                  <label>Ora passaggio <input class="editable-cell" name="ora" type="time" value="20:15" /></label>
+                  <label>Sigillo busta <input class="editable-cell" name="sigillo" value="" /></label>
+                  <label>Firma <select name="firma"><option value="richiesta">Richiesta</option><option value="firmato">Firmato</option><option value="da_verificare">Da verificare</option></select></label>
+                  <label class="wide">Note <textarea name="notes" rows="3"></textarea></label>
+                  <button class="primary-button wide" type="submit">Registra snapshot Esattore</button>
+                </form>
+              </article>
+              <article class="panel table-panel">
+                <div class="panel-header"><div><p class="eyebrow">Residui Excel</p><h2>Quadratura Esattore</h2></div><strong id="esattoreTotal">EUR 0,00</strong></div>
+                <div class="metric-grid compact esattore-metrics">
+                  <article class="metric-card"><span>Residuo VLT</span><strong id="esattoreResiduoVlt">n.d.</strong><em>W384 = K384-O384 → Conta Cassa M13</em></article>
+                  <article class="metric-card"><span>Residuo Sport</span><strong id="esattoreResiduoSport">n.d.</strong><em>V384 = M384-P384 → Conta Cassa M17</em></article>
+                </div>
+                <div class="panel-header top-gap"><div><p class="eyebrow">Storico</p><h2>Snapshot registrati</h2></div></div>
+                <div class="table-wrap"><table><thead><tr><th>GG</th><th>Esattore</th><th>Ora</th><th>Importo</th><th>Firma</th></tr></thead><tbody id="esattoreRows"></tbody></table></div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="refill" data-title="Refill" data-kicker="Rifornimenti">
+            <div class="split-grid">
+              <article class="panel form-panel">
+                <div class="panel-header"><div><p class="eyebrow">REFILL Excel</p><h2>Movimenti AWP</h2></div><strong id="refillDiffPreview">EUR 0,00</strong></div>
+                <form class="dense-form" id="refillForm">
+                  <label>GG <input class="editable-cell" name="gg" type="date" value="2026-10-10" /></label>
+                  <label>Operatore predefinito <input class="editable-cell" name="default_operator" autocomplete="name" /></label>
+                  <label class="wide">Note <textarea name="notes" rows="2"></textarea></label>
+                  <div class="wide table-wrap refill-editor">
+                    <table>
+                      <thead><tr><th>Tipo</th><th>Macchina</th><th>Operatore</th><th>Importo</th><th></th></tr></thead>
+                      <tbody id="refillOperationRows"></tbody>
+                    </table>
+                  </div>
+                  <datalist id="awpMachineOptions"></datalist>
+                  <button class="secondary-button" id="addRefillOperation" type="button">Aggiungi movimento</button>
+                  <button class="primary-button" type="submit">Registra snapshot</button>
+                </form>
+                <p class="source-status" id="refillSourceStatus">F = FATTI − RICEVUTI · M23 = REFILL!F384</p>
+              </article>
+              <article class="panel table-panel">
+                <div class="panel-header"><div><p class="eyebrow">Quadratura</p><h2>Totali REFILL</h2></div><strong id="refillM23Preview">n.d.</strong></div>
+                <div class="metric-grid compact">
+                  <article class="metric-card"><span>FATTI · D</span><strong id="refillIssuedPreview">EUR 0,00</strong></article>
+                  <article class="metric-card"><span>RICEVUTI · E</span><strong id="refillReceivedPreview">EUR 0,00</strong></article>
+                  <article class="metric-card"><span>SALDO · F</span><strong id="refillBalancePreview">EUR 0,00</strong></article>
+                </div>
+                <div class="panel-header top-gap"><div><p class="eyebrow">Anagrafica</p><h2>Macchine AWP</h2></div></div>
+                <form class="dense-form compact-form" id="awpMachineForm">
+                  <label>Codice macchina <input class="editable-cell" name="machine_code" required /></label>
+                  <label>Ubicazione <input class="editable-cell" name="location" /></label>
+                  <button class="secondary-button wide" type="submit">Registra macchina</button>
+                </form>
+                <p class="source-status" id="awpMachineStatus">Nessuna macchina caricata.</p>
+                <div class="panel-header top-gap"><div><p class="eyebrow">Storico</p><h2>Snapshot registrati</h2></div></div>
+                <div class="table-wrap"><table><thead><tr><th>GG</th><th>Movimenti</th><th>FATTI</th><th>RICEVUTI</th><th>Saldo</th></tr></thead><tbody id="refillRows"></tbody></table></div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="spese" data-title="Spese/Fiches" data-kicker="Uscite e gettoni">
+            <div class="split-grid">
+              <article class="panel form-panel">
+                <div class="panel-header"><div><p class="eyebrow">Spese/Fiches</p><h2>Registra movimento</h2></div><strong id="speseAmountPreview">EUR 0,00</strong></div>
+                <form class="dense-form" id="speseForm">
+                  <label>GG <input class="editable-cell" name="gg" type="date" value="2026-10-10" /></label>
+                  <label>Tipo <select name="tipo"><option value="expense_outflow">Spesa / uscita</option><option value="expense_inflow">Rientro / entrata</option><option value="fiches_balance">Saldo fiches rilevato</option><option value="fiches_reimbursement">Rimborso fiches</option></select></label>
+                  <label>Categoria <select name="categoria"><option value="REAL_EXPENSE">Spesa reale</option><option value="ADVANCE">Anticipo</option><option value="RETURN">Reso / rientro</option><option value="INTERNAL_TRANSFER">Trasferimento interno</option><option value="ADJUSTMENT">Rettifica</option></select></label>
+                  <label>Importo <input class="editable-cell" name="amount" type="number" min="0.01" step="0.01" value="86" /></label>
+                  <label>Descrizione <input class="editable-cell" name="description" required value="Scontrino 442" /></label>
+                  <label>Conto cassa <input class="editable-cell" name="cash_account" value="cassa_principale" /></label>
+                  <label>Documento <input class="editable-cell" name="document" value="Scontrino 442" /></label>
+                  <label>Operatore <input class="editable-cell" name="operator" required value="Giulia" /></label>
+                  <button class="primary-button wide" type="submit">Aggiungi movimento</button>
+                  <p class="form-note wide" id="expensesStatus">I calcoli e le celle Excel sono gestiti dal server.</p>
+                </form>
+              </article>
+              <article class="panel">
+                <div class="panel-header"><div><p class="eyebrow">Riepilogo annuale</p><h2>Collegamento Conta Cassa</h2></div></div>
+                <div class="metric-grid compact">
+                  <article class="metric-card"><span>USCITE · C384</span><strong id="expensesOutflowPreview">EUR 0,00</strong></article>
+                  <article class="metric-card"><span>ENTRATE · D384</span><strong id="expensesInflowPreview">EUR 0,00</strong></article>
+                  <article class="metric-card"><span>FICHES · M21</span><strong id="expensesM21Preview">n.d.</strong></article>
+                  <article class="metric-card"><span>CONTA SPESE · M22</span><strong id="expensesM22Preview">EUR 0,00</strong></article>
+                </div>
+                <div class="panel-header top-gap"><div><p class="eyebrow">Movimenti</p><h2>Registro immutabile</h2></div></div>
+                <div class="table-wrap"><table><thead><tr><th>GG</th><th>Tipo</th><th>Descrizione</th><th>Entrata</th><th>Uscita</th><th>Impatto</th><th>Operatore</th></tr></thead><tbody id="fichesRows"></tbody></table></div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="report" data-title="Report" data-kicker="Analisi">
+            <div class="toolbar">
+              <select id="reportPeriod"><option>Giornaliero</option><option>Settimanale</option><option>Mensile</option></select>
+              <input class="editable-cell" id="reportDate" type="date" value="2026-10-10" />
+              <select id="reportModule">
+                <option value="">Tutti i comparti</option>
+                <option value="cash">Conta Cassa</option>
+                <option value="vlt">VLT</option>
+                <option value="sport">Sport/VR/Ippica</option>
+                <option value="fastbet">Fastbet</option>
+                <option value="bar-pos">Bar/POS/Sigarette</option>
+                <option value="esattore">Esattore</option>
+                <option value="refill">Refill</option>
+                <option value="spese-fiches">Spese/Fiches</option>
+              </select>
+              <button class="secondary-button" id="exportCsvButton" type="button">Esporta CSV</button>
+              <button class="secondary-button" id="printReportButton" type="button">Stampa / PDF</button>
+            </div>
+            <div class="metric-grid compact" id="reportMetrics"></div>
+            <article class="panel table-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">Replica REPORT!B6:E13</p>
+                  <h2>VLT per prodotto</h2>
+                  <p class="source-status" id="excelVltReportStatus">Caricamento dal riepilogo Excel…</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Prodotto</th><th>Bill In</th><th>Ticket</th><th>Bet</th></tr></thead>
+                  <tbody id="excelVltReportRows"><tr><td colspan="4">Nessun dato disponibile.</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="panel table-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">Replica REPORT!B16:E20</p>
+                  <h2>Sport, Ippica e Virtual</h2>
+                  <p class="source-status" id="excelSportReportStatus">Caricamento dal riepilogo Excel…</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Prodotto</th><th>Giocato</th><th>Pagato</th><th>Tot. netto</th></tr></thead>
+                  <tbody id="excelSportReportRows"><tr><td colspan="4">Nessun dato disponibile.</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="panel table-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">Replica REPORT!B23:D25</p>
+                  <h2>Risto-Bar e Tabacchi</h2>
+                  <p class="source-status" id="excelBarTabacchiReportStatus">Caricamento dal riepilogo Excel…</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Prodotto</th><th>Venduto</th></tr></thead>
+                  <tbody id="excelBarTabacchiReportRows"><tr><td colspan="2">Nessun dato disponibile.</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="panel table-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">Replica REPORT!G2:L25</p>
+                  <h2>Andamento mensile e settimanale</h2>
+                  <p class="source-status" id="excelTrendsReportStatus">Caricamento dallo storico Excel immutabile…</p>
+                </div>
+              </div>
+              <div class="report-trend-grid" id="excelTrendsReportGroups">
+                <p class="form-note">Nessun dato disponibile.</p>
+              </div>
+            </article>
+            <article class="panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">Andamento</p>
+                  <h2>Copertura registrazioni per comparto</h2>
+                </div>
+              </div>
+              <div class="bar-chart" id="barChart"></div>
+            </article>
+            <article class="panel table-panel top-gap">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">Dettaglio esportabile</p>
+                  <h2>Ultimi movimenti inclusi nel report</h2>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Comparto</th><th>Giornata</th><th>Indicatore</th><th>Valore</th><th>Formula / perimetro</th><th>ID</th></tr></thead>
+                  <tbody id="reportRows"></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+
+          <section class="view" id="admin" data-title="Admin" data-kicker="Utenti e parametri">
+            <div class="split-grid">
+              <article class="panel table-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Accessi</p>
+                    <h2>Utenti reali API</h2>
+                  </div>
+                </div>
+                <form class="dense-form admin-form" id="userCreateForm">
+                  <label>Nome <input class="editable-cell" name="name" placeholder="Nome operatore" required /></label>
+                  <label>Email <input class="editable-cell" name="email" type="email" placeholder="operatore@palace.local" required /></label>
+                  <label>Ruolo <select name="role"><option value="operator">Operatore</option><option value="manager">Manager</option><option value="admin">Admin</option></select></label>
+                  <label>Password <input class="editable-cell" name="password" type="password" minlength="6" placeholder="minimo 6 caratteri" required /></label>
+                  <button class="primary-button wide" type="submit">Crea utente</button>
+                  <p class="form-note wide" id="userCreateStatus">Gli utenti vengono salvati in SQLite e tracciati nel Master Log.</p>
+                </form>
+                <div class="table-wrap top-gap">
+                  <table>
+                    <thead><tr><th>Nome</th><th>Email</th><th>Ruolo</th><th>Stato</th><th>Azione</th></tr></thead>
+                    <tbody id="userRows"></tbody>
+                  </table>
+                </div>
+              </article>
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Parametri</p>
+                    <h2>Regole operative persistenti</h2>
+                  </div>
+                </div>
+                <div class="settings-list" id="settingsList">
+                  <label><input class="editable-cell" type="checkbox" data-setting="require_esattore_signature" /> Richiedi firma esattore oltre EUR 5.000</label>
+                  <label><input class="editable-cell" type="checkbox" data-setting="block_cash_difference" /> Blocca chiusura con differenze cassa</label>
+                  <label><input class="editable-cell" type="checkbox" data-setting="auto_export_reports" /> Abilita export automatico report</label>
+                </div>
+                <div class="panel-header top-gap"><div><p class="eyebrow">Conta Cassa</p><h2>Sorgenti amministrative della dashboard</h2></div></div>
+                <div class="settings-source-actions">
+                  <button class="secondary-button editable-cell" id="cashSourcePreviewButton" type="button">Leggi valori dall’Excel</button>
+                  <button class="secondary-button editable-cell" id="cashSourceUseSuggestionsButton" type="button" disabled>Precompila valori osservati</button>
+                  <button class="primary-button editable-cell" id="cashSourceImportButton" type="button" disabled>Importa sorgenti mancanti</button>
+                </div>
+                <p class="form-note" id="cashSourcePreviewStatus">La lettura è in sola lettura: nessun valore viene salvato senza il pulsante finale.</p>
+                <form class="dense-form compact-form" id="cashSourceSettingsForm">
+                  <label>Fondo cassa · M19 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.fondo_cassa" /></label>
+                  <label>Acconto BET1 · P14 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.acconto_bet1" /></label>
+                  <label>Acconto BET2 · P15 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.acconto_bet2" /></label>
+                  <label>Acconto BET3 · P16 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.acconto_bet3" /></label>
+                  <label>Acconto VLT · P17 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.acconto_vlt" /></label>
+                  <label>Acconto Bar · P18 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.acconto_bar" /></label>
+                  <label>Stefano · M24 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.stefano" /></label>
+                  <label>Problemi tecnici · M25 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.problemi_tecnici" /></label>
+                  <label>Sovvenzione da sede · M26 <input class="editable-cell" type="number" step="0.01" data-cash-setting="cash.sovvenzione_sede" /></label>
+                  <button class="primary-button wide" type="submit">Verifica e salva insieme</button>
+                </form>
+                <div class="table-wrap cash-settings-preview" id="cashSourcePreviewTable" hidden>
+                  <table>
+                    <thead><tr><th>Cella</th><th>Voce</th><th>Valore Excel</th><th>Stato</th></tr></thead>
+                    <tbody id="cashSourcePreviewRows"></tbody>
+                  </table>
+                </div>
+                <p class="form-note" id="settingsStatus">I campi non configurati restano n.d. e bloccano la quadratura.</p>
+              </article>
+              <article class="panel table-panel wide-panel">
+                <div class="panel-header stackable">
+                  <div>
+                    <p class="eyebrow">Migrazione storico</p>
+                    <h2>Anteprima importazione Excel</h2>
+                  </div>
+                  <button class="secondary-button editable-cell" id="excelImportPreviewButton" type="button">Analizza file sorgente</button>
+                </div>
+                <p class="form-note" id="excelImportPreviewStatus">Analisi in sola lettura: non modifica né il file Excel né il database.</p>
+                <div class="metric-grid compact-metrics top-gap" id="excelImportPreviewMetrics"></div>
+                <div class="table-wrap top-gap">
+                  <table>
+                    <thead><tr><th>Modulo</th><th>Foglio</th><th>Periodo</th><th>Righe datate</th><th>Con attività</th><th>Stato</th></tr></thead>
+                    <tbody id="excelImportPreviewRows"><tr><td colspan="6">Avvia l'analisi per censire lo storico disponibile.</td></tr></tbody>
+                  </table>
+                </div>
+                <div class="panel-header stackable top-gap">
+                  <div><p class="eyebrow">Archivio completo</p><h3>Tutti i dati del file Excel</h3></div>
+                  <button class="primary-button editable-cell" id="excelFullImportButton" type="button" disabled>Importa archivio completo</button>
+                </div>
+                <p class="form-note" id="excelFullImportStatus">I valori e le formule saranno copiati in uno storico immutabile; il foglio PWD resta escluso per sicurezza.</p>
+                <div class="metric-grid compact-metrics top-gap" id="excelFullImportMetrics"></div>
+                <div class="settings-source-actions top-gap">
+                  <label>Foglio
+                    <select id="excelHistorySheet" disabled><option value="">Nessuno storico importato</option></select>
+                  </label>
+                  <label>Visualizzazione
+                    <select id="excelHistoryViewMode" disabled>
+                      <option value="significant">Valori significativi</option>
+                      <option value="grid">Griglia completa</option>
+                    </select>
+                  </label>
+                  <button class="secondary-button" id="excelHistoryPrevious" type="button" disabled>Pagina precedente</button>
+                  <button class="secondary-button" id="excelHistoryNext" type="button" disabled>Pagina successiva</button>
+                </div>
+                <p class="form-note" id="excelHistoryStatus">Dopo l’importazione potrai consultare qui ogni riga del file sorgente.</p>
+                <div class="table-wrap top-gap">
+                  <table>
+                    <thead id="excelHistoryHead"><tr><th>Riga</th><th>Valori</th></tr></thead>
+                    <tbody id="excelHistoryRows"><tr><td colspan="2">Nessun dato caricato.</td></tr></tbody>
+                  </table>
+                </div>
+                <div class="panel-header stackable top-gap">
+                  <div><p class="eyebrow">Prima migrazione</p><h3>Spese/Fiches</h3></div>
+                  <button class="primary-button editable-cell" id="excelSpeseImportButton" type="button" disabled>Importa storico verificato</button>
+                </div>
+                <p class="form-note" id="excelSpeseImportStatus">La riconciliazione dettagliata sarà eseguita insieme all'analisi.</p>
+                <div class="metric-grid compact-metrics top-gap" id="excelSpeseImportMetrics"></div>
+                <div class="table-wrap top-gap">
+                  <table>
+                    <thead><tr><th>Cella</th><th>Excel</th><th>Mappato</th><th>Differenza</th><th>Esito</th></tr></thead>
+                    <tbody id="excelSpeseReconciliationRows"><tr><td colspan="5">Nessuna riconciliazione eseguita.</td></tr></tbody>
+                  </table>
+                </div>
+              </article>
+              <article class="panel table-panel wide-panel">
+                <div class="panel-header stackable">
+                  <div>
+                    <p class="eyebrow">Integrità storico</p>
+                    <h2>Record legacy Spese/Fiches</h2>
+                  </div>
+                  <button class="secondary-button" id="legacyExpensesRefreshButton" type="button">Aggiorna elenco</button>
+                </div>
+                <p class="form-note" id="legacyExpensesStatus">Il record originale resta immutato. Solo lo stato di inclusione nei calcoli può essere cambiato e ripristinato.</p>
+                <div class="metric-grid compact-metrics top-gap" id="legacyExpensesMetrics"></div>
+                <div class="table-wrap top-gap">
+                  <table>
+                    <thead><tr><th>ID</th><th>Data</th><th>Origine</th><th>Importo</th><th>Stato</th><th>Ultima motivazione</th><th>Azione</th></tr></thead>
+                    <tbody id="legacyExpensesRows"><tr><td colspan="7">Caricamento record legacy…</td></tr></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="master-log" data-title="Settings/Master Log" data-kicker="Audit append-only">
+            <div class="panel table-panel">
+              <div class="panel-header stackable">
+                <div>
+                  <p class="eyebrow">Master Log</p>
+                  <h2>Tracciamento completo</h2>
+                </div>
+                <div class="log-filters">
+                  <input class="editable-cell" id="logSearch" type="search" placeholder="Cerca azione, utente, comparto" />
+                  <select id="logArea">
+                    <option value="">Tutti i comparti</option>
+                    <option value="cash_records">Conta Cassa</option>
+                    <option value="vlt_records">VLT</option>
+                    <option value="sport_records">Sport/VR/Ippica</option>
+                    <option value="fastbet_records">Fastbet</option>
+                    <option value="bar_pos_records">Bar/POS/Sigarette</option>
+                    <option value="collector_records">Esattore</option>
+                    <option value="refill_records">Refill</option>
+                    <option value="expenses_records">Spese/Fiches</option>
+                  </select>
+                  <select id="logAction">
+                    <option value="">Tutte le azioni</option>
+                    <option value="create">Creazione</option>
+                    <option value="update">Modifica</option>
+                    <option value="cell_click">Click cella</option>
+                    <option value="cell_change">Modifica cella</option>
+                    <option value="login">Accesso</option>
+                  </select>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Data/Ora</th><th>Utente</th><th>Sezione / campo</th><th>Azione</th><th>Valore precedente</th><th>Valore successivo</th></tr></thead>
+                  <tbody id="logRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script src="./app.js?v=20261120-daily"></script>
+    <script src="./daily-entry.js?v=20261120"></script>
+  </body>
+</html>

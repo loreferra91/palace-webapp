@@ -9,6 +9,8 @@ const files = fs.readdirSync(sourceDir).filter((name) => name.endsWith('.gs')).s
 const source = files.map((name) => fs.readFileSync(path.join(sourceDir, name), 'utf8')).join('\n');
 const context = vm.createContext({
   ScriptApp: { getService: () => ({ getUrl: () => 'https://example.test/exec' }) },
+  SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSpreadsheetTimeZone: () => 'Europe/Rome' }) },
+  Utilities: { formatDate: (date, _timeZone, format) => format === 'H' ? '10' : date.toISOString().slice(0, 10) },
 });
 vm.runInContext(source, context);
 const evaluate = (expression) => vm.runInContext(expression, context);
@@ -24,6 +26,17 @@ test('all Apps Script modules parse and appear in navigation', () => {
   assert.match(evaluate("navModuli_('refill')"), /\?m=refill/);
   assert.match(evaluate("navModuli_('sport')"), /\?m=sport/);
   assert.equal(evaluate('VERSIONE_APP'), 'v0.22');
+});
+
+test('all eleven pages render with their shared navigation', () => {
+  const pages = evaluate("moduliApp_().map((module) => ({ id: module.id, html: module.pagina({ nome: 'Test', ruolo: 'admin', email: 'test@example.com' }) }))");
+  assert.equal(pages.length, 11);
+  for (const page of pages) {
+    assert.match(page.html, /<html>/);
+    assert.match(page.html, /\?m=refill/);
+    assert.match(page.html, /\?m=report/);
+    assert.match(page.html, /v0\.22/);
+  }
 });
 
 test('historic import is complete and cross module totals reconcile', () => {

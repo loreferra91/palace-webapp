@@ -1,10 +1,10 @@
 #!/bin/zsh
 set -e
 
-ROOT="/Users/Lorenzo/Documents/OMNIROUTE/palace-webapp"
+ROOT="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$ROOT"
 
-clear
+clear 2>/dev/null || true
 echo "======================================"
 echo "        Palace Webapp locale"
 echo "======================================"

@@ -24,15 +24,31 @@ echo "Backend API:  http://127.0.0.1:${BACKEND_PORT}"
 echo "Frontend UI:  http://127.0.0.1:${FRONTEND_PORT}"
 echo
 
-if [[ ! -d .venv ]]; then
+if [[ ! -x .venv/bin/python ]]; then
   echo "Creo ambiente Python .venv..."
+  if ! command -v "${PYTHON_BIN}" >/dev/null 2>&1; then
+    echo "Python 3 non trovato. Installa Python 3 e riprova."
+    exit 1
+  fi
   "${PYTHON_BIN}" -m venv .venv
 fi
 
-# shellcheck disable=SC1091
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+VENV_PYTHON="${ROOT}/.venv/bin/python"
+"${VENV_PYTHON}" -m pip install -r requirements.txt
+
+if ! command -v node >/dev/null 2>&1; then
+  for candidate in /opt/homebrew/bin/node /usr/local/bin/node "${HOME}/.nvm"/versions/node/*/bin/node; do
+    if [[ -x "${candidate}" ]]; then
+      PATH="$(dirname "${candidate}"):${PATH}"
+      export PATH
+      break
+    fi
+  done
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node.js non trovato: serve per i nuovi moduli TB OPS. Installa Node.js e riprova."
+  exit 1
+fi
 
 cleanup() {
   echo
@@ -43,13 +59,13 @@ cleanup() {
 trap cleanup INT TERM EXIT
 
 echo "Avvio backend API..."
-python -m uvicorn backend.main:app --host 127.0.0.1 --port "${BACKEND_PORT}" --reload &
+"${VENV_PYTHON}" -m uvicorn backend.main:app --host 127.0.0.1 --port "${BACKEND_PORT}" --reload &
 BACKEND_PID=$!
 
 echo "Avvio frontend statico..."
 (
   cd frontend
-  python3 -m http.server "${FRONTEND_PORT}" --bind 127.0.0.1
+  "${VENV_PYTHON}" -m http.server "${FRONTEND_PORT}" --bind 127.0.0.1
 ) &
 FRONTEND_PID=$!
 

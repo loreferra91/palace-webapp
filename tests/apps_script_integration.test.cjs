@@ -83,3 +83,55 @@ test('historic import is complete and cross module totals reconcile', () => {
   assert.equal(result.sportToCollect, result.expectedSport);
   assert.equal(result.refill, result.expectedRefill);
 });
+
+test('Conta Cassa receives historic balances from every operating module', () => {
+  const sheets = {};
+  const sheet = (rows) => ({
+    getLastRow: () => rows.length + 1,
+    getRange: (row, column, count, width) => ({
+      getValues: () => Array.from({ length: count }, (_, i) =>
+        Array.from({ length: width }, (_, j) => rows[row - 2 + i]?.[column - 1 + j] ?? '')),
+    }),
+  });
+  const workbook = vm.createContext({
+    Date,
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: (name) => sheets[name] ?? null,
+        getSpreadsheetTimeZone: () => 'Europe/Rome',
+      }),
+    },
+    Utilities: { formatDate: (date) => date.toISOString().slice(0, 10) },
+  });
+  vm.runInContext(source, workbook);
+  const data = vm.runInContext('datiTuttiImp_()', workbook);
+  const date = (day) => new Date(`${day}T12:00:00Z`);
+  const daily = (row) => [date(row[0]), ...row.slice(1).map((value) => value === '' ? '' : Number(value))];
+  for (const [name, key] of [
+    ['BAR_POS', 'bar'], ['SPORT_VR_IPPICA', 'sport'], ['FASTBET', 'fast'],
+    ['DISTRIBUTORE_SIGA', 'distr'], ['GRATTA_VINCI', 'gv'], ['ESATTORE', 'es'],
+  ]) {
+    sheets[name] = sheet(data[key].map(daily));
+  }
+  sheets.VLT = sheet(data.vlt.map((row) => {
+    let index = 1;
+    const values = [];
+    for (let operator = 0; operator < 5; operator++) {
+      for (let field = 0; field < 6; field++) {
+        values.push(operator === 1 && (field === 2 || field === 5) ? '' : row[index++]);
+      }
+    }
+    return [date(row[0]), ...values];
+  }));
+  sheets.SPESE = sheet(data.spese.map((row) => [date(row[0]), row[1] === 'E' ? 'ENTRATA' : 'USCITA', row[2], row[3], 'import', 'now']));
+  sheets.FICHES = sheet([[...vm.runInContext('IMP_FICHES', workbook), 'import', 'now']]);
+  sheets.REFILL = sheet(data.refill.map((row) => [date(row[0]), row[1], row[2], row[3], 'import', 'now']));
+  sheets.REFILL_RICEVUTI = sheet(data.ric.map((row) => [date(row[0]), row[1]]));
+
+  const result = vm.runInContext('totaliCassa_()', workbook);
+  assert.deepEqual({ ...result.t }, {
+    vlt: -442.95, sport: 17522.84, bar: 1981.71, sig: 4019.05,
+    fast: 511.14, gv: -23, fiches: 120, spese: 0, refill: 400, dopoVlt: 0,
+  });
+  assert.deepEqual(Array.from(result.avvisi), []);
+});

@@ -7,7 +7,9 @@ import io
 import json
 import os
 import secrets
+import shutil
 import sqlite3
+import subprocess
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -640,6 +642,13 @@ def init_db() -> None:
                 created_by INTEGER REFERENCES users(id),
                 updated_by INTEGER REFERENCES users(id),
                 created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS tbops_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                version INTEGER NOT NULL,
+                sheets_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
             """
@@ -3967,6 +3976,95 @@ def daily_schema(module: str) -> dict[str, Any]:
     if module not in DAILY_SCHEMAS:
         raise HTTPException(404, "Modulo giornaliero non disponibile")
     return DAILY_SCHEMAS[module]
+
+
+class TbopsCallRequest(BaseModel):
+    method: str
+    args: list[Any] = Field(default_factory=list)
+
+
+def run_tbops_runtime(
+    *, action: str, user: dict[str, Any], state: dict[str, Any],
+    module: str | None = None, method: str | None = None, args: list[Any] | None = None,
+) -> dict[str, Any]:
+    node = shutil.which("node")
+    if node is None:
+        raise HTTPException(503, "Node.js è necessario per i moduli TB OPS locali")
+    command = [node, str(BASE_DIR / "tbops_runtime.cjs")]
+    try:
+        process = subprocess.run(
+            command,
+            input=json.dumps({"action": action, "user": user, "state": state, "module": module,
+                              "method": method, "args": args or []}, ensure_ascii=False),
+            text=True, capture_output=True, timeout=20, check=False,
+        )
+        output = json.loads(process.stdout)
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+        raise HTTPException(503, "Runtime TB OPS non disponibile") from exc
+    if process.returncode or "error" in output:
+        raise HTTPException(422, output.get("error", "Errore nel modulo TB OPS"))
+    return output
+
+
+def tbops_state(conn: sqlite3.Connection) -> tuple[dict[str, Any], int]:
+    row = conn.execute("SELECT sheets_json, version FROM tbops_state WHERE id = 1").fetchone()
+    return (json.loads(row["sheets_json"]), row["version"]) if row else ({}, 0)
+
+
+@app.get("/tbops/page/{module}")
+def get_tbops_page(module: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    with db() as conn:
+        state, version = tbops_state(conn)
+    output = run_tbops_runtime(action="page", user=user, state=state, module=module)
+    return {"html": output["result"], "version": version}
+
+
+@app.post("/tbops/call")
+def call_tbops(
+    payload: TbopsCallRequest, request: Request,
+    user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, ROLE_MANAGER, ROLE_OPERATOR)),
+) -> dict[str, Any]:
+    mutating = payload.method.startswith("salva")
+    with db() as conn:
+        if mutating:
+            conn.execute("BEGIN IMMEDIATE")
+        state, version = tbops_state(conn)
+        output = run_tbops_runtime(action="call", user=user, state=state,
+                                   method=payload.method, args=payload.args)
+        if mutating:
+            conn.execute(
+                "INSERT INTO tbops_state (id, version, sheets_json, updated_at) VALUES (1, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET version=excluded.version, "
+                "sheets_json=excluded.sheets_json, updated_at=excluded.updated_at",
+                (version + 1, json.dumps(output["state"], ensure_ascii=False), iso_now()),
+            )
+            write_audit(conn, user_id=user["id"], action=f"tbops_{payload.method}",
+                        entity_table="tbops_state", record_id=version + 1,
+                        old_value={"version": version},
+                        new_value={"version": version + 1, "args": payload.args}, request=request)
+    return {"result": output["result"], "version": version + int(mutating)}
+
+
+@app.post("/tbops/import-history")
+def import_tbops_history(
+    request: Request, user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, ROLE_MANAGER)),
+) -> dict[str, Any]:
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        state, version = tbops_state(conn)
+        output = run_tbops_runtime(action="import", user=user, state=state)
+        conn.execute(
+            "INSERT INTO tbops_state (id, version, sheets_json, updated_at) VALUES (1, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET version=excluded.version, "
+            "sheets_json=excluded.sheets_json, updated_at=excluded.updated_at",
+            (version + 1, json.dumps(output["state"], ensure_ascii=False), iso_now()),
+        )
+        write_audit(conn, user_id=user["id"], action="tbops_import_history",
+                    entity_table="tbops_state", record_id=version + 1,
+                    old_value={"version": version},
+                    new_value={"version": version + 1, "imported": output["result"]["imported"]},
+                    request=request)
+    return {"result": output["result"], "version": version + 1}
 
 
 @app.get("/daily-entry/schema")

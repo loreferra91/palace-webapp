@@ -115,6 +115,10 @@ palace-webapp/
 - La quarta sezione replica gli andamenti `REPORT!G2:L25`: Bill In e Netwin VLT, Bet e Netwin Sport/VR/Ippica, ciascuno su tre mesi e tre settimane. `GET /reports/excel/trends` legge valori memorizzati e formule originali dall'ultimo archivio Excel immutabile; la UI mostra data della fotografia e checksum, mantenendo questi dati storici separati dall'operatività live.
 - La dashboard espone una checklist dei prerequisiti della quadratura con valore, provenienza e causa puntuale dei dati mancanti, distinguendo `INCOMPLETE` da una reale quadratura diversa da zero.
 
-## Nuovi moduli Google Apps Script
+## TB OPS nella webapp locale
 
-La cartella [`Novità/`](Novità/README.md) contiene il progetto TB OPS a moduli per Google Fogli. La webapp locale documentata sopra resta disponibile; i due archivi dati non sono sincronizzati automaticamente.
+La webapp apre ora **TB OPS · Nuova Conta Cassa** dopo il login. I moduli di [`Novità/`](Novità/README.md) funzionano localmente tramite `backend/tbops_runtime.cjs` e salvano i dati nella tabella `tbops_state` del database SQLite Palace. Le pagine VLT, Refill, Esattore, Bar/POS, Distributore Sigarette, Sport, Fastbet, Gratta&Vinci, Spese, Conta Cassa e Report comunicano con la stessa base dati e la Conta Cassa legge i loro saldi.
+
+Il pulsante **Importa storico Novità** carica lo storico incluso nei file `ImportaDati*.gs` soltanto quando i nuovi moduli sono vuoti. L'importazione è riservata ad Admin e Manager. Il database precedente, i suoi record e le impostazioni restano disponibili nella **Versione precedente**; non vengono cancellati né sovrascritti. I dati della versione precedente non vengono uniti automaticamente allo storico TB OPS, perché le due strutture hanno campi e regole di revisione diversi.
+
+Serve Node.js nel `PATH` per eseguire i moduli TB OPS locali. Il progetto Apps Script originale resta in `Novità/` come sorgente e come eventuale versione Google Fogli.

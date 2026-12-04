@@ -59,7 +59,8 @@ const CASH_PREREQUISITES = {
 };
 
 const navItems = [
-  ["dashboard", "DB", "Dashboard"],
+  ["tbops", "TB", "TB OPS · Nuova Conta Cassa"],
+  ["dashboard", "DB", "Dashboard precedente"],
   ["inserimento", "IG", "Inserimento giornaliero"],
   ["vlt", "VL", "VLT"],
   ["sport", "SP", "Sport/VR/Ippica"],
@@ -220,6 +221,10 @@ function activate(route) {
   qsa(".view").forEach((view) => view.classList.toggle("active", view.id === target));
   qsa(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.route === target));
   const view = qs(`#${target}`);
+  if (target === "tbops") {
+    const frame = qs("#tbopsFrame");
+    if (frame && !frame.src) frame.src = "./tbops.html?m=cassa";
+  }
   qs("#sectionTitle").textContent = view?.dataset.title || "Dashboard";
   qs("#sectionKicker").textContent = view?.dataset.kicker || "Operativita giornaliera";
   document.querySelector(".sidebar")?.classList.remove("open");
@@ -1956,6 +1961,7 @@ async function init() {
     const currentUser = await api("/users/me");
     currentUserRole = currentUser.role;
     qs("#sessionRole").textContent = `${currentUser.name} · ${currentUser.role}`;
+    activate(new URLSearchParams(location.search).get("legacy") === "1" ? "dashboard" : "tbops");
     await loadSettings();
     await loadLegacyExpenseRecords();
     if (["admin", "manager"].includes(currentUserRole)) await loadFullExcelImportPreview();

@@ -80,6 +80,20 @@ class TbopsLocalTest(unittest.TestCase):
         with main.db() as conn:
             self.assertIsNotNone(conn.execute("SELECT name FROM sqlite_master WHERE name='cash_records'").fetchone())
 
+    def test_vlt_before_and_after_fields_survive_save_and_reload(self) -> None:
+        values = {f"g{i}_{k}": str(i * 100 + k + 1)
+                  for i in range(5) for k in range(6)
+                  if not (i == 1 and k in (2, 5))}
+        saved = self.client.post("/tbops/call", headers=self.headers,
+                                 json={"method": "salvaVlt", "args": ["2026-12-04", values]})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        loaded = self.client.post("/tbops/call", headers=self.headers,
+                                  json={"method": "leggiVlt", "args": ["2026-12-04"]})
+        self.assertEqual(loaded.status_code, 200, loaded.text)
+        self.assertTrue(loaded.json()["result"]["trovato"])
+        self.assertEqual(loaded.json()["result"]["valori"],
+                         {key: int(value) for key, value in values.items()})
+
     def test_every_operating_module_saves_and_sport_phases_keep_prior_values(self) -> None:
         calls = [
             ("salvaVlt", ["2026-12-04", {"g0_0": "100", "g0_1": "40"}]),

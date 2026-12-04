@@ -39,6 +39,26 @@ test('all eleven pages render with their shared navigation', () => {
   }
 });
 
+test('VLT keeps each provider before and after 02:00 in the same card', () => {
+  const html = evaluate('campiVltHtml_()');
+  const cards = html.match(/<details class="gest"[\s\S]*?<\/details>/g) || [];
+  assert.equal(cards.length, 5);
+  assert.equal(cards.filter((card) => card.startsWith('<details class="gest" open>')).length, 5);
+  for (const [provider, card] of ['NOVOMATIC', 'SPIELO', 'INSPIRED', 'WMG', 'ARES'].map((name, index) => [index, cards[index]])) {
+    assert.match(card, /PRIMA DELLE 02:00/);
+    assert.match(card, /DOPO LE 02:00/);
+    assert.ok(card.indexOf('PRIMA DELLE 02:00') < card.indexOf('DOPO LE 02:00'));
+    const ids = [...card.matchAll(/id="(g\d+_\d+)"/g)].map((match) => match[1]);
+    assert.deepEqual(ids, Array.from({ length: 6 }, (_, field) => `g${provider}_${field}`));
+    const sections = card.match(/<div class="fascia-vlt">[\s\S]*?<\/div><\/div>/g) || [];
+    assert.equal(sections.length, 2);
+    const labels = (section) => [...section.matchAll(/<label>([^<]+)<input/g)].map((match) => match[1]);
+    assert.deepEqual(labels(sections[0]), labels(sections[1]));
+  }
+  assert.match(cards[1], /id="g1_2" disabled placeholder="calcolata"/);
+  assert.match(cards[1], /id="g1_5" disabled placeholder="calcolata"/);
+});
+
 test('historic import is complete and cross module totals reconcile', () => {
   const result = evaluate(`(() => {
     const data = datiTuttiImp_();

@@ -24,18 +24,17 @@ La navigazione principale usa i moduli convertiti da `Novità/`. Il Conta Cassa
 
 Il Conta Cassa resta `INCOMPLETE` quando manca una sorgente necessaria. Le celle automatiche sono lette dai nuovi moduli; i parametri amministrativi mantengono le impostazioni già configurate.
 
-## Avvio rapido per Lorenzo
+## Avvio con doppio clic
 
-Doppio click su:
+Dalla cartella del progetto:
 
-```text
-Avvia Palace.command
-```
+- **macOS:** doppio clic su `Avvia Palace.command`.
+- **Windows:** doppio clic su `Avvia Palace Windows.cmd`.
 
-Il launcher:
+Sono richiesti Python 3.10 o successivo e Node.js. Su Windows, installa Python anche con il comando `py` disponibile. Gli avviatori:
 
 1. entra nella cartella del progetto;
-2. crea/usa `.venv`;
+2. crea/usa `.venv` su macOS o `.venv-win` su Windows;
 3. installa le dipendenze da `requirements.txt`;
 4. avvia il backend API su `http://127.0.0.1:8000`;
 5. avvia il frontend grafico su `http://127.0.0.1:5173`;
@@ -58,6 +57,8 @@ Se apri `http://127.0.0.1:8000`, è normale vedere una risposta API e non la gra
 ## Primo accesso
 
 Al primo avvio il launcher chiede la password iniziale dell'amministratore. Non esistono credenziali demo integrate nel frontend.
+
+Il database SQLite, gli utenti e le impostazioni sono locali e non vengono pubblicati su GitHub. Una nuova copia del repository crea un database nuovo; per usare lo storico di questa installazione bisogna trasferire separatamente `backend/palace.sqlite3` a webapp chiusa.
 
 ## Verifiche eseguite
 

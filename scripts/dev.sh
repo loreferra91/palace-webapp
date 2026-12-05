@@ -8,6 +8,15 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 cd "${ROOT}"
 
+if command -v lsof >/dev/null 2>&1; then
+  for port in "${BACKEND_PORT}" "${FRONTEND_PORT}"; do
+    if lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
+      echo "La porta ${port} è già occupata. Chiudi la precedente istanza di Palace e riprova."
+      exit 1
+    fi
+  done
+fi
+
 if [[ ! -f backend/palace.sqlite3 && -z "${PALACE_ADMIN_PASSWORD:-}" ]]; then
   read -r -s -p "Password iniziale amministratore: " PALACE_ADMIN_PASSWORD
   echo
@@ -93,7 +102,7 @@ wait_for_url() {
 wait_for_url "Backend API" "http://127.0.0.1:${BACKEND_PORT}/docs" "${BACKEND_PID}"
 wait_for_url "Frontend UI" "http://127.0.0.1:${FRONTEND_PORT}" "${FRONTEND_PID}"
 
-if command -v open >/dev/null 2>&1; then
+if [[ "${PALACE_OPEN_BROWSER:-1}" == "1" ]] && command -v open >/dev/null 2>&1; then
   open "http://127.0.0.1:${FRONTEND_PORT}"
 fi
 

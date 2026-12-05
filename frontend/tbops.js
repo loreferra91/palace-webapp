@@ -2,6 +2,8 @@ const base = 'http://127.0.0.1:8000';
 const token = sessionStorage.getItem('palace_token');
 const message = document.querySelector('#message');
 const moduleId = new URLSearchParams(location.search).get('m') || 'vlt';
+const modulePage = document.querySelector('#modulePage');
+let moduleResizeObserver;
 if (!token) location.replace('./index.html');
 
 async function request(path, options = {}) {
@@ -16,6 +18,7 @@ async function request(path, options = {}) {
 
 window.tbopsCall = async (method, args) => {
   const data = await request('/tbops/call', { method: 'POST', body: JSON.stringify({ method, args }) });
+  if (method.startsWith('salva')) window.parent.postMessage({ type: 'palace:tbops-updated', module: moduleId }, location.origin);
   return data.result;
 };
 
@@ -24,11 +27,33 @@ async function load() {
     const user = await request('/users/me');
     if (!user?.email) throw new Error('Accesso non disponibile');
     const page = await request('/tbops/page/' + encodeURIComponent(moduleId));
-    document.querySelector('#modulePage').srcdoc = page.html.replace('<head>', '<head><script src="/tbops-bridge.js"><\/script>');
+    modulePage.srcdoc = page.html
+      .replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/tbops-bridge.js"><\/script>')
+      .replace('</head>', '<link rel="stylesheet" href="./module-theme.css?v=20261205-responsive"></head>');
     message.textContent = '';
   } catch (error) {
     message.textContent = 'Errore: ' + error.message;
   }
 }
+
+modulePage.addEventListener('load', () => {
+  moduleResizeObserver?.disconnect();
+  const content = modulePage.contentDocument;
+  if (!content?.body) return;
+  let scheduled = false;
+  const fitHeight = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      const height = Math.ceil(content.body.scrollHeight);
+      modulePage.style.height = `${height}px`;
+      if (window.frameElement) window.frameElement.style.height = `${height}px`;
+    });
+  };
+  moduleResizeObserver = new ResizeObserver(fitHeight);
+  moduleResizeObserver.observe(content.body);
+  fitHeight();
+});
 
 load();

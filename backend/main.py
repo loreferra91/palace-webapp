@@ -112,6 +112,26 @@ EXCEL_REPORT_BAR_TABACCHI_VERSION = "report-bar-tabacchi-excel-2026-v1"
 EXCEL_REPORT_TRENDS_VERSION = "report-trends-excel-archive-2026-v1"
 REPORT_SNAPSHOT_MODULES = frozenset({"cash", "vlt", "sport", "fastbet", "bar-pos", "esattore", "refill"})
 REPORT_MODULES = ("cash", "vlt", "sport", "fastbet", "bar-pos", "esattore", "refill", "spese-fiches")
+TBOPS_SHEETS = {
+    "VLT": ("vlt", "VLT"),
+    "REFILL": ("refill", "Refill"),
+    "REFILL_RICEVUTI": ("refill", "Refill ricevuti"),
+    "ESATTORE": ("esattore", "Esattore"),
+    "BAR_POS": ("bar", "Bar/POS/Sigarette"),
+    "DISTRIBUTORE_SIGA": ("siga", "Distributore sigarette"),
+    "SPORT_VR_IPPICA": ("sport", "Sport/VR/Ippica"),
+    "FASTBET": ("fastbet", "Fastbet"),
+    "GRATTA_VINCI": ("gv", "Gratta & Vinci"),
+    "SPESE": ("spese", "Spese"),
+    "FICHES": ("spese", "Fiches"),
+    "CONTA_CASSA": ("cassa", "Conta Cassa modulo"),
+}
+TBOPS_SAVE_MODULES = {
+    "salvaVlt": "vlt", "salvaRefill": "refill", "salvaEsattore": "esattore",
+    "salvaBarPos": "bar", "salvaDistr": "siga", "salvaSportFase": "sport",
+    "salvaFastbet": "fastbet", "salvaGv": "gv", "salvaSpese": "spese",
+    "salvaCassa": "cassa",
+}
 VLT_REPORT_PRODUCTS = (
     ("novomatic", "NOVO", ("bill_in", "total_payout", "bet"), (("I384", "L384"), ("J384", "M384"), ("K384", "N384"))),
     ("spielo", "SPIELO", ("incasso_den", "paga", "bet"), (("P384", "S384"), ("Q384", "T384"), ("R384", "U384"))),
@@ -2863,18 +2883,38 @@ def upsert_setting(
 
 
 @app.get("/audit-log")
-def list_audit_log(user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, ROLE_MANAGER))) -> list[dict[str, Any]]:
+def list_audit_log(user: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, Any]]:
     with db() as conn:
+        own_events_only = user["role"] == ROLE_OPERATOR
         rows = conn.execute(
-            """
+            f"""
             SELECT audit_log.*, users.name AS user_name, users.email AS user_email
             FROM audit_log
             LEFT JOIN users ON users.id = audit_log.user_id
+            {"WHERE audit_log.user_id = ?" if own_events_only else ""}
             ORDER BY audit_log.id DESC
             LIMIT 500
-            """
+            """,
+            (user["id"],) if own_events_only else (),
         ).fetchall()
-    return [row_to_dict(row) for row in rows]
+    result = []
+    legacy_tables = {table: module for module, table in MODULE_TABLES.items() if module in REPORT_MODULES}
+    for row in rows:
+        item = row_to_dict(row)
+        action = item["action"]
+        values = item.get("new_value") or {}
+        args = values.get("args") if isinstance(values, dict) else None
+        method = action.removeprefix("tbops_") if action.startswith("tbops_") else ""
+        legacy_module = legacy_tables.get(item["entity_table"])
+        item["module"] = TBOPS_SAVE_MODULES.get(method) or {
+            "bar-pos": "bar", "spese-fiches": "spese"
+        }.get(legacy_module, legacy_module)
+        item["operation_day"] = (
+            args[0] if isinstance(args, list) and args and isinstance(args[0], str)
+            and len(args[0]) == 10 and args[0][4] == "-" and args[0][7] == "-" else None
+        )
+        result.append(item)
+    return result
 
 
 @app.post("/audit-events", status_code=status.HTTP_201_CREATED)
@@ -4058,6 +4098,59 @@ def tbops_state(conn: sqlite3.Connection) -> tuple[dict[str, Any], int]:
     return (json.loads(row["sheets_json"]), row["version"]) if row else ({}, 0)
 
 
+def tbops_column(index: int) -> str:
+    letters = ""
+    while index:
+        index, remainder = divmod(index - 1, 26)
+        letters = chr(65 + remainder) + letters
+    return letters
+
+
+@app.get("/tbops/operations")
+def list_tbops_operations(
+    module: str | None = None,
+    day: date | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Read-only register of the rows currently stored by the new modules."""
+    if module and module not in {entry[0] for entry in TBOPS_SHEETS.values()}:
+        raise HTTPException(404, "Modulo non trovato")
+    with db() as conn:
+        state, version = tbops_state(conn)
+    operations: list[dict[str, Any]] = []
+    for sheet, (slug, label) in TBOPS_SHEETS.items():
+        if module and slug != module:
+            continue
+        for row_number, row in enumerate(state.get(sheet, [])[1:], start=2):
+            if not isinstance(row, list):
+                continue
+            date_index = 3 if sheet == "FICHES" else 0
+            raw_day = row[date_index] if len(row) > date_index else None
+            try:
+                operation_day = date.fromisoformat(str(raw_day)[:10]).isoformat()
+            except (TypeError, ValueError):
+                continue
+            if day and operation_day != day.isoformat():
+                continue
+            values = [
+                {"cell": f"{tbops_column(index)}{row_number}", "value": value}
+                for index, value in enumerate(row, start=1)
+                if value is not None and value != ""
+            ]
+            if len(values) <= 1:
+                continue
+            operations.append({
+                "module": slug, "module_label": label, "sheet": sheet,
+                "day": operation_day, "row_number": row_number,
+                "record_id": f"{sheet}!{row_number}", "values": values,
+            })
+    operations.sort(key=lambda item: (item["day"], item["sheet"], item["row_number"]), reverse=True)
+    return {"version": version, "total": len(operations), "limit": limit, "offset": offset,
+            "items": operations[offset:offset + limit]}
+
+
 @app.get("/tbops/cash-sources")
 def get_tbops_cash_sources(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     with db() as conn:
@@ -4096,7 +4189,10 @@ def call_tbops(
             write_audit(conn, user_id=user["id"], action=f"tbops_{payload.method}",
                         entity_table="tbops_state", record_id=version + 1,
                         old_value={"version": version},
-                        new_value={"version": version + 1, "args": payload.args}, request=request)
+                        new_value={"version": version + 1,
+                                   "module": TBOPS_SAVE_MODULES.get(payload.method),
+                                   "day": payload.args[0] if payload.args else None,
+                                   "args": payload.args}, request=request)
     return {"result": output["result"], "version": version + int(mutating)}
 
 

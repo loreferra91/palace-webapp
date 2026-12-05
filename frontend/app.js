@@ -28,6 +28,9 @@ let cashSettingPreview = null;
 let fullExcelImportPreview = null;
 let excelHistorySheets = [];
 let excelHistoryOffset = 0;
+let operationOffset = 0;
+let operationLoadSequence = 0;
+const OPERATION_PAGE_SIZE = 50;
 const EXCEL_HISTORY_PAGE_SIZE = 40;
 const EXCEL_HISTORY_CELL_PAGE_SIZE = 100;
 const fieldInitialValues = new WeakMap();
@@ -71,7 +74,7 @@ const navItems = [
   ["spese", "SF", "Spese/Fiches"],
   ["report", "RP", "Report"],
   ["admin", "AD", "Admin"],
-  ["master-log", "ML", "Settings/Master Log"],
+  ["master-log", "ML", "Registri / Master Log"],
 ];
 
 const tables = {
@@ -229,6 +232,10 @@ function activate(route) {
     renderDashboard();
     updateCashPreview();
   }
+  if (target === "master-log" && token) {
+    loadAuditLog();
+    loadOperations();
+  }
   qs("#sectionTitle").textContent = view?.dataset.title || "Dashboard";
   qs("#sectionKicker").textContent = view?.dataset.kicker || "Operativita giornaliera";
   document.querySelector(".sidebar")?.classList.remove("open");
@@ -300,28 +307,76 @@ async function exportReportCsv() {
 function applyAuditFilters() {
   const area = qs("#logArea")?.value || "";
   const action = qs("#logAction")?.value || "";
+  const search = (qs("#logSearch")?.value || "").trim().toLocaleLowerCase("it-IT");
   qsa("#logRows tr").forEach((row) => {
-    const rowArea = row.dataset.table || "";
+    const rowArea = row.dataset.module || "";
     const rowAction = row.dataset.action || "";
-    row.style.display = (!area || rowArea === area) && (!action || rowAction === action) ? "" : "none";
+    const actionMatches = !action || (action === "tbops_save" ? rowAction.startsWith("tbops_salva") : rowAction === action);
+    row.style.display = (!area || rowArea === area) && actionMatches
+      && (!search || row.textContent.toLocaleLowerCase("it-IT").includes(search)) ? "" : "none";
   });
 }
 
 function renderAuditRows(audit = []) {
-  const rows = audit.slice(0, 80).map((row) => {
+  const labels = { cash: "Conta Cassa", cassa: "Conta Cassa modulo", vlt: "VLT", refill: "Refill", esattore: "Esattore", bar: "Bar/POS/Sigarette", siga: "Distributore sigarette", sport: "Sport/VR/Ippica", fastbet: "Fastbet", gv: "Gratta & Vinci", spese: "Spese/Fiches" };
+  const rows = audit.map((row) => {
     const table = row.entity_table || row.table_name || "-";
     const action = row.action || "-";
     const user = row.user_name || row.user_email || row.user_id || "system";
+    const reference = row.module
+      ? `${labels[row.module] || row.module}${row.operation_day ? ` · ${row.operation_day}` : ""} · ${row.record_id || table}`
+      : row.record_id || table;
     const oldValue = row.old_value?.value ?? row.old_value?.payload ?? row.old_value ?? "-";
     const newValue = row.new_value?.value ?? row.new_value?.payload ?? row.new_value ?? "-";
     const printable = (value) => {
       const text = typeof value === "object" ? JSON.stringify(value) : String(value);
       return text.length > 140 ? `${text.slice(0, 137)}…` : text;
     };
-    return `<tr data-table="${escapeHtml(table)}" data-action="${escapeHtml(action)}"><td>${escapeHtml(new Date(row.created_at).toLocaleString("it-IT"))}</td><td>${escapeHtml(user)}</td><td>${escapeHtml(row.record_id || table)}</td><td>${escapeHtml(action)}</td><td>${escapeHtml(printable(oldValue))}</td><td>${escapeHtml(printable(newValue))}</td></tr>`;
+    return `<tr data-module="${escapeHtml(row.module || "")}" data-action="${escapeHtml(action)}"><td>${escapeHtml(new Date(row.created_at).toLocaleString("it-IT"))}</td><td>${escapeHtml(user)}</td><td>${escapeHtml(reference)}</td><td>${escapeHtml(action)}</td><td>${escapeHtml(printable(oldValue))}</td><td>${escapeHtml(printable(newValue))}</td></tr>`;
   }).join("") || `<tr><td colspan="6">Nessun evento nel Master Log.</td></tr>`;
   qs("#logRows").innerHTML = rows;
   applyAuditFilters();
+}
+
+async function loadAuditLog() {
+  const status = qs("#logStatus");
+  try {
+    const audit = await api("/audit-log");
+    renderAuditRows(audit);
+    if (status) status.textContent = `${audit.length} eventi recenti · gli eventi originali restano nel database.`;
+    const recentActivity = qs("#recentActivity");
+    if (recentActivity) recentActivity.innerHTML = audit.slice(0, 6).map((row) => `<li><strong>${escapeHtml(row.action)}</strong><span>${escapeHtml(row.module || row.entity_table || row.table_name)} #${escapeHtml(row.record_id || "-")}</span></li>`).join("");
+  } catch (error) {
+    if (status) status.textContent = `Log non disponibile: ${friendlyApiError(error)}`;
+  }
+}
+
+async function loadOperations() {
+  const sequence = ++operationLoadSequence;
+  const status = qs("#operationStatus");
+  const params = new URLSearchParams({ limit: OPERATION_PAGE_SIZE, offset: operationOffset });
+  const module = qs("#operationModule")?.value;
+  const day = qs("#operationDay")?.value;
+  if (module) params.set("module", module);
+  if (day) params.set("day", day);
+  if (status) status.textContent = "Caricamento operazioni…";
+  try {
+    const data = await api(`/tbops/operations?${params}`);
+    if (sequence !== operationLoadSequence) return;
+    qs("#operationRows").innerHTML = data.items.map((row) => {
+      const values = row.values.map((entry) => `<span><strong>${escapeHtml(entry.cell)}</strong> ${escapeHtml(entry.value)}</span>`).join("");
+      return `<tr><td>${escapeHtml(row.day)}</td><td>${escapeHtml(row.module_label)}</td><td>${escapeHtml(row.record_id)}</td><td><details class="operation-values"><summary>${row.values.length} celle registrate</summary><div>${values}</div></details></td></tr>`;
+    }).join("") || `<tr><td colspan="4">Nessuna operazione per i filtri selezionati.</td></tr>`;
+    const from = data.total ? operationOffset + 1 : 0;
+    const to = Math.min(operationOffset + data.items.length, data.total);
+    if (status) status.textContent = `${from}–${to} di ${data.total} righe · archivio moduli versione ${data.version}.`;
+    qs("#operationPrevious").disabled = operationOffset === 0;
+    qs("#operationNext").disabled = operationOffset + OPERATION_PAGE_SIZE >= data.total;
+  } catch (error) {
+    if (sequence !== operationLoadSequence) return;
+    qs("#operationRows").innerHTML = `<tr><td colspan="4">Operazioni non disponibili.</td></tr>`;
+    if (status) status.textContent = friendlyApiError(error);
+  }
 }
 
 function renderReportDetail(records = []) {
@@ -1375,10 +1430,8 @@ async function refreshApiData() {
   hydrateCashSession(records);
   renderCashRows(records);
   await renderDashboard();
-  const audit = await api("/audit-log").catch(() => []);
-  renderAuditRows(audit);
-  const recentActivity = qs("#recentActivity");
-  if (recentActivity) recentActivity.innerHTML = audit.slice(0, 6).map((row) => `<li><strong>${escapeHtml(row.action)}</strong><span>${escapeHtml(row.entity_table || row.table_name)} #${escapeHtml(row.record_id || "-")}</span></li>`).join("");
+  await loadAuditLog();
+  if (qs("#master-log")?.classList.contains("active")) await loadOperations();
 }
 
 function parseStoredSetting(value) {
@@ -1897,6 +1950,26 @@ async function init() {
   if (reportDate) reportDate.value = today;
   qs("#logArea")?.addEventListener("change", applyAuditFilters);
   qs("#logAction")?.addEventListener("change", applyAuditFilters);
+  qs("#logSearch")?.addEventListener("input", applyAuditFilters);
+  ["#operationModule", "#operationDay"].forEach((selector) => qs(selector)?.addEventListener("change", () => {
+    operationOffset = 0;
+    loadOperations();
+  }));
+  qs("#operationRefresh")?.addEventListener("click", () => { loadOperations(); loadAuditLog(); });
+  qs("#operationPrevious")?.addEventListener("click", () => {
+    operationOffset = Math.max(0, operationOffset - OPERATION_PAGE_SIZE);
+    loadOperations();
+  });
+  qs("#operationNext")?.addEventListener("click", () => {
+    operationOffset += OPERATION_PAGE_SIZE;
+    loadOperations();
+  });
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.data?.type !== "palace:tbops-updated") return;
+    loadAuditLog();
+    if (qs("#master-log")?.classList.contains("active")) loadOperations();
+    if (qs("#dashboard")?.classList.contains("active")) updateCashPreview();
+  });
   qs("#barPosForm")?.addEventListener("input", updateBarPreview);
   qs("#barPosForm")?.addEventListener("submit", submitWithFeedback(saveBarPos));
   qsa("[data-setting]").forEach((control) => control.addEventListener("change", saveBooleanSetting));
@@ -1935,6 +2008,7 @@ async function init() {
       const response = await api("/tbops/import-history", { method: "POST" });
       status.textContent = `Importate ${Object.values(response.result.imported).reduce((sum, count) => sum + count, 0)} righe. Aggiorna i moduli per vedere i dati.`;
       await updateCashPreview();
+      await loadAuditLog();
     } catch (error) {
       status.textContent = `Importazione non eseguita: ${friendlyApiError(error)}`;
     } finally {

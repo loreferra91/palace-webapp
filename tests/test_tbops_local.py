@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -42,6 +43,12 @@ class TbopsLocalTest(unittest.TestCase):
         self.assertEqual(imported.status_code, 200, imported.text)
         self.assertEqual(imported.json()["result"]["imported"]["VLT"], 341)
         self.assertEqual(imported.json()["result"]["cash"]["t"]["gv"], -23)
+        register = self.client.get("/tbops/operations?module=vlt&limit=2", headers=self.headers)
+        self.assertEqual(register.status_code, 200, register.text)
+        self.assertEqual(register.json()["total"], 341)
+        self.assertEqual(len(register.json()["items"]), 2)
+        self.assertEqual(register.json()["items"][0]["module"], "vlt")
+        self.assertGreaterEqual(register.json()["items"][0]["day"], register.json()["items"][1]["day"])
         live_sources = self.client.get("/tbops/cash-sources", headers=self.headers)
         self.assertEqual(live_sources.status_code, 200, live_sources.text)
         self.assertEqual(live_sources.json()["result"]["cells"]["M13"], -442.95)
@@ -79,6 +86,69 @@ class TbopsLocalTest(unittest.TestCase):
         self.assertTrue(any(row["action"] == "tbops_salvaGv" for row in audit))
         with main.db() as conn:
             self.assertIsNotNone(conn.execute("SELECT name FROM sqlite_master WHERE name='cash_records'").fetchone())
+
+    def test_new_module_register_tracks_current_rows_and_audit_identifies_module(self) -> None:
+        empty = self.client.get("/tbops/operations", headers=self.headers)
+        self.assertEqual(empty.json()["total"], 0)
+        first = self.client.post("/tbops/call", headers=self.headers, json={
+            "method": "salvaRefill", "args": ["2026-12-04", [
+                {"awp": "9", "op": "FABIO", "imp": "50"},
+                {"awp": "10", "op": "MARCO", "imp": "25"},
+            ], "20"],
+        })
+        self.assertEqual(first.status_code, 200, first.text)
+        operations = self.client.get("/tbops/operations?module=refill&day=2026-12-04", headers=self.headers).json()
+        self.assertEqual(operations["total"], 3)
+        self.assertEqual({row["sheet"] for row in operations["items"]}, {"REFILL", "REFILL_RICEVUTI"})
+        page = self.client.get("/tbops/operations?module=refill&day=2026-12-04&limit=1&offset=1", headers=self.headers).json()
+        self.assertEqual(len(page["items"]), 1)
+        self.assertEqual(page["total"], 3)
+        self.assertEqual(self.client.get("/tbops/operations?module=unknown", headers=self.headers).status_code, 404)
+        audit = self.client.get("/audit-log", headers=self.headers).json()
+        saved = next(row for row in audit if row["action"] == "tbops_salvaRefill")
+        self.assertEqual(saved["module"], "refill")
+        self.assertEqual(saved["operation_day"], "2026-12-04")
+
+        replacement = self.client.post("/tbops/call", headers=self.headers, json={
+            "method": "salvaRefill", "args": ["2026-12-04", [{"awp": "23", "op": "MARCO", "imp": "100"}], "10"],
+        })
+        self.assertEqual(replacement.status_code, 200, replacement.text)
+        current = self.client.get("/tbops/operations?module=refill&day=2026-12-04", headers=self.headers).json()
+        self.assertEqual(current["total"], 2)
+        self.assertFalse(any(entry["value"] == "AWP 9" for row in current["items"] for entry in row["values"]))
+        self.assertTrue(any(entry["value"] == "AWP 23" for row in current["items"] for entry in row["values"]))
+
+    def test_operator_sees_only_own_audit_events(self) -> None:
+        created = self.client.post("/users", headers=self.headers, json={
+            "name": "Operatore", "email": "operator@example.test", "password": "operator-password", "role": "operator",
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        login = self.client.post("/auth/login", json={"email": "operator@example.test", "password": "operator-password"})
+        operator_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        saved = self.client.post("/tbops/call", headers=operator_headers,
+                                 json={"method": "salvaGv", "args": ["2026-12-04", {"pag1": "25"}]})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        own = self.client.get("/audit-log", headers=operator_headers)
+        self.assertEqual(own.status_code, 200, own.text)
+        self.assertTrue(any(row["action"] == "tbops_salvaGv" and row["module"] == "gv" for row in own.json()))
+        self.assertFalse(any(row["action"] == "users_create" for row in own.json()))
+        self.assertEqual(self.client.get("/tbops/operations?module=gv", headers=operator_headers).status_code, 200)
+
+    def test_module_save_rolls_back_if_audit_write_fails(self) -> None:
+        original = main.write_audit
+
+        def fail_module_audit(*args, **kwargs):
+            if kwargs.get("action") == "tbops_salvaGv":
+                raise RuntimeError("audit unavailable")
+            return original(*args, **kwargs)
+
+        with patch.object(main, "write_audit", side_effect=fail_module_audit):
+            with self.assertRaises(RuntimeError):
+                self.client.post("/tbops/call", headers=self.headers,
+                                 json={"method": "salvaGv", "args": ["2026-12-04", {"pag1": "25"}]})
+        self.assertEqual(self.client.get("/tbops/operations?module=gv", headers=self.headers).json()["total"], 0)
+        self.assertFalse(any(row["action"] == "tbops_salvaGv"
+                             for row in self.client.get("/audit-log", headers=self.headers).json()))
 
     def test_vlt_before_and_after_fields_survive_save_and_reload(self) -> None:
         values = {f"g{i}_{k}": str(i * 100 + k + 1)

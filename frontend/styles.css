@@ -1528,3 +1528,71 @@ tr:last-child td {
     gap: 10px;
   }
 }
+
+/* Layout fluido della console e della maschera Conta Cassa. */
+html, body { max-width: 100%; }
+.workspace, .content, .view, .cash-dashboard, .cash-history { min-width: 0; }
+.content { width: 100%; }
+.view.active { min-width: 0; }
+.module-iframe { display: block; width: 100%; max-width: 100%; min-height: 0 !important; }
+.table-wrap { max-width: 100%; }
+.panel-header > *, .toolbar > *, .log-filters > * { min-width: 0; }
+.cash-dashboard { width: 100%; }
+.cash-board-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cash-table .cash-row { gap: 0; }
+.cash-totals .quadrature span { font-size: clamp(16px, 1vw, 20px); }
+.cash-row > span, .cash-row > strong, .cash-row > output, .cash-row > input { overflow-wrap: anywhere; }
+.cash-dashboard-footer { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.cash-history { width: 100%; }
+
+@media (max-width: 1699px) {
+  .cash-board-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .coins-block, .notes-block { grid-row: 1 / span 2; }
+  .drawers-block { grid-column: 3; grid-row: 1; }
+  .shift-block { grid-column: 3; grid-row: 2; }
+}
+
+@media (max-width: 1200px) {
+  .cash-board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coins-block, .notes-block, .drawers-block, .shift-block { grid-column: auto; grid-row: auto; }
+}
+
+@media (max-width: 1100px) {
+  .cash-board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cash-dashboard-title { align-items: flex-start; flex-wrap: wrap; }
+  .cash-dashboard-meta { flex-wrap: wrap; }
+  .cash-dashboard-footer { grid-template-columns: 1fr; gap: 8px; }
+  .payment-status { min-height: 48px; }
+}
+
+@media (max-width: 700px) {
+  .cash-board-grid { grid-template-columns: minmax(0, 1fr); }
+  .cash-dashboard { padding: 6px; }
+  .cash-dashboard-title { padding: 10px; }
+  .cash-dashboard-title h2 { font-size: 24px; }
+  .cash-dashboard-meta { width: 100%; }
+  .cash-dashboard-meta label { flex: 1 1 130px; min-width: 0; }
+  .cash-dashboard-meta .meta-readonly { width: 100%; }
+  .excel-block h3 { font-size: 20px; }
+  .coin-group { position: static; width: 100%; height: auto !important; min-height: 28px; writing-mode: horizontal-tb; text-orientation: mixed; letter-spacing: .08em; }
+  .coin-table .cash-row { grid-template-columns: 12% 27% 31% 30%; }
+  .cash-row > span, .cash-row > strong, .cash-row > output, .cash-row > input { font-size: 12px; padding: 5px 4px; }
+  .cash-totals span { font-size: 13px; }
+  .cash-totals strong { font-size: 15px; }
+  .cash-totals .quadrature span { font-size: 19px; }
+  .cash-actions { flex-wrap: wrap; }
+  .cash-actions button { width: 100%; }
+  .day-greeting { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .day-greeting span, .day-greeting strong { padding: 8px; text-align: center; }
+  .payment-status { font-size: 16px; }
+  .panel-header { flex-wrap: wrap; }
+  .panel-header > button { max-width: 100%; }
+  .log-filters, .settings-source-actions { flex-wrap: wrap; }
+  .log-filters > * { flex: 1 1 100%; }
+  .settings-source-actions > * { min-width: 0; max-width: 100%; }
+  .topbar { gap: 10px; }
+  .page-heading { min-width: 0; flex: 1; }
+  .page-heading h1 { overflow-wrap: anywhere; font-size: 22px; }
+  .session-panel { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .session-meta { min-width: 0; }
+}

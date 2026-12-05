@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Palace | Console Operativa</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23d5a347'/%3E%3Cpath d='M20 48V16h15c8 0 13 4 13 11s-5 12-14 12h-6v9zm8-16h6c4 0 6-2 6-5s-2-4-6-4h-6z' fill='%2317241f'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./styles.css?v=20261026-kpi-semantics-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261205-responsive" />
   </head>
   <body>
     <div class="login-gate" id="loginGate" hidden>
@@ -377,25 +377,56 @@
             </div>
           </section>
 
-          <section class="view" id="master-log" data-title="Settings/Master Log" data-kicker="Audit append-only">
+          <section class="view" id="master-log" data-title="Registri operazioni e log" data-kicker="Nuovi moduli e audit">
+            <div class="panel table-panel">
+              <div class="panel-header stackable">
+                <div><p class="eyebrow">Nuovi moduli</p><h2>Registro operazioni</h2></div>
+                <div class="log-filters">
+                  <select id="operationModule" aria-label="Filtra operazioni per reparto">
+                    <option value="">Tutti i reparti</option>
+                    <option value="vlt">VLT</option><option value="refill">Refill</option>
+                    <option value="esattore">Esattore</option><option value="bar">Bar/POS/Sigarette</option>
+                    <option value="siga">Distributore sigarette</option><option value="sport">Sport/VR/Ippica</option>
+                    <option value="fastbet">Fastbet</option><option value="gv">Gratta &amp; Vinci</option>
+                    <option value="spese">Spese/Fiches</option><option value="cassa">Conta Cassa modulo</option>
+                  </select>
+                  <input id="operationDay" type="date" aria-label="Filtra operazioni per data" />
+                  <button class="secondary-button" id="operationRefresh" type="button">Aggiorna</button>
+                </div>
+              </div>
+              <p class="form-note" id="operationStatus" role="status">Caricamento operazioni…</p>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Giornata</th><th>Reparto</th><th>Riga</th><th>Valori registrati</th></tr></thead>
+                  <tbody id="operationRows"></tbody>
+                </table>
+              </div>
+              <div class="form-actions top-gap">
+                <button class="secondary-button" id="operationPrevious" type="button" disabled>Precedenti</button>
+                <button class="secondary-button" id="operationNext" type="button" disabled>Successive</button>
+              </div>
+            </div>
             <div class="panel table-panel">
               <div class="panel-header stackable">
                 <div>
                   <p class="eyebrow">Master Log</p>
-                  <h2>Tracciamento completo</h2>
+                  <h2>Ultimi eventi di audit</h2>
                 </div>
                 <div class="log-filters">
                   <input class="editable-cell" id="logSearch" type="search" placeholder="Cerca azione, utente, comparto" />
                   <select id="logArea">
                     <option value="">Tutti i comparti</option>
-                    <option value="cash_records">Conta Cassa</option>
-                    <option value="vlt_records">VLT</option>
-                    <option value="sport_records">Sport/VR/Ippica</option>
-                    <option value="fastbet_records">Fastbet</option>
-                    <option value="bar_pos_records">Bar/POS/Sigarette</option>
-                    <option value="collector_records">Esattore</option>
-                    <option value="refill_records">Refill</option>
-                    <option value="expenses_records">Spese/Fiches</option>
+                    <option value="cash">Conta Cassa</option>
+                    <option value="vlt">VLT</option>
+                    <option value="sport">Sport/VR/Ippica</option>
+                    <option value="fastbet">Fastbet</option>
+                    <option value="bar">Bar/POS/Sigarette</option>
+                    <option value="siga">Distributore sigarette</option>
+                    <option value="esattore">Esattore</option>
+                    <option value="refill">Refill</option>
+                    <option value="gv">Gratta &amp; Vinci</option>
+                    <option value="spese">Spese/Fiches</option>
+                    <option value="cassa">Conta Cassa modulo</option>
                   </select>
                   <select id="logAction">
                     <option value="">Tutte le azioni</option>
@@ -404,9 +435,12 @@
                     <option value="cell_click">Click cella</option>
                     <option value="cell_change">Modifica cella</option>
                     <option value="login">Accesso</option>
+                    <option value="tbops_save">Salvataggio nuovo modulo</option>
+                    <option value="tbops_import_history">Importazione storico moduli</option>
                   </select>
                 </div>
               </div>
+              <p class="form-note" id="logStatus" role="status"></p>
               <div class="table-wrap">
                 <table>
                   <thead><tr><th>Data/Ora</th><th>Utente</th><th>Sezione / campo</th><th>Azione</th><th>Valore precedente</th><th>Valore successivo</th></tr></thead>
@@ -419,6 +453,6 @@
       </div>
     </div>
 
-    <script src="./app.js?v=20261204-moduli"></script>
+    <script src="./app.js?v=20261205-registri"></script>
   </body>
 </html>

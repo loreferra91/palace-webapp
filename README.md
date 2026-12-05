@@ -120,6 +120,8 @@ palace-webapp/
 
 I moduli di [`Novità/`](Novità/README.md) sostituiscono le precedenti sezioni operative nella navigazione principale. Funzionano localmente tramite `backend/tbops_runtime.cjs` e salvano i dati nella tabella `tbops_state` del database SQLite Palace. Il Conta Cassa generale legge i loro saldi; non è presente una seconda pagina Conta Cassa.
 
+La pagina **Registri / Master Log** legge le righe correnti dei nuovi moduli da `GET /tbops/operations` (filtri per reparto e giornata, pagine da 50) e gli eventi append-only da `GET /audit-log`. I salvataggi dei nuovi moduli espongono reparto e giornata anche per gli eventi già presenti; un operatore vede nel log solo i propri eventi. Il registro operazioni è una vista in sola lettura dello stato corrente, mentre il Master Log conserva la cronologia delle modifiche.
+
 Il pulsante **Importa storico Novità** nell'area Admin carica lo storico incluso nei file `ImportaDati*.gs` soltanto quando i nuovi moduli sono vuoti. L'importazione è riservata ad Admin e Manager. I record precedenti e le impostazioni restano nel database, senza essere cancellati né sovrascritti. I record dei vecchi moduli non sono uniti automaticamente ai nuovi: le strutture e le regole contabili differiscono. I vecchi endpoint restano disponibili per consultare lo storico, ma non alimentano più il Conta Cassa in uso.
 
 Serve Node.js nel `PATH` per eseguire i moduli TB OPS locali. Il progetto Apps Script originale resta in `Novità/` come sorgente e come eventuale versione Google Fogli.

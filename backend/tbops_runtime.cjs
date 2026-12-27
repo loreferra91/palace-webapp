@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const sourceDir = path.resolve(__dirname, '../Novità');
+// Match the NFC spelling stored by Git; decomposed spelling only worked on macOS.
+const sourceDir = path.resolve(__dirname, '../Novità');
 const files = fs.readdirSync(sourceDir).filter((name) => name.endsWith('.gs')).sort();
 const source = files.map((name) => fs.readFileSync(path.join(sourceDir, name), 'utf8')).join('\n');
 const sheetNames = ['UTENTI', 'VLT', 'REFILL', 'REFILL_RICEVUTI', 'ESATTORE', 'BAR_POS',

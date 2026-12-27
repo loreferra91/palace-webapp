@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const sourceDir = path.resolve(__dirname, '../Novità');
+const sourceDir = path.resolve(__dirname, '../Novità');
 const files = fs.readdirSync(sourceDir).filter((name) => name.endsWith('.gs')).sort();
 const source = files.map((name) => fs.readFileSync(path.join(sourceDir, name), 'utf8')).join('\n');
 const context = vm.createContext({

@@ -35,10 +35,11 @@ class TbopsLocalTest(unittest.TestCase):
         empty_sources = self.client.get("/tbops/cash-sources", headers=self.headers)
         self.assertEqual(empty_sources.status_code, 200, empty_sources.text)
         self.assertFalse(any(empty_sources.json()["result"]["available"].values()))
-        for module in ("vlt", "refill", "esattore", "bar", "siga", "sport", "fastbet", "gv", "spese", "cassa", "report"):
+        for module in ("vlt", "refill", "esattore", "bar", "siga", "sport", "fastbet", "gv", "spese", "report"):
             response = self.client.get(f"/tbops/page/{module}", headers=self.headers)
             self.assertEqual(response.status_code, 200, response.text)
             self.assertIn("<html>", response.json()["html"])
+        self.assertEqual(self.client.get("/tbops/page/cassa", headers=self.headers).status_code, 422)
         imported = self.client.post("/tbops/import-history", headers=self.headers)
         self.assertEqual(imported.status_code, 200, imported.text)
         self.assertEqual(imported.json()["result"]["imported"]["VLT"], 341)
@@ -54,11 +55,8 @@ class TbopsLocalTest(unittest.TestCase):
         self.assertEqual(live_sources.json()["result"]["cells"]["M13"], -442.95)
         second = self.client.post("/tbops/import-history", headers=self.headers)
         self.assertEqual(second.status_code, 422)
-        cash = self.client.post("/tbops/call", headers=self.headers,
-                                json={"method": "calcolaCassa", "args": ["2026-12-04", {}]})
-        self.assertEqual(cash.status_code, 200, cash.text)
-        self.assertEqual(cash.json()["result"]["tot"]["sport"], 17522.84)
-        self.assertEqual(cash.json()["result"]["tot"]["refill"], 400)
+        self.assertEqual(live_sources.json()["result"]["cash"]["t"]["sport"], 17522.84)
+        self.assertEqual(live_sources.json()["result"]["cash"]["t"]["refill"], 400)
         day = self.client.post("/operational-days", headers=self.headers,
                                json={"day": "2026-12-04", "status": "open"})
         self.assertEqual(day.status_code, 201, day.text)
@@ -68,20 +66,60 @@ class TbopsLocalTest(unittest.TestCase):
         self.assertEqual(cells["M14"], "4019.05")
         self.assertEqual(cells["M16"], "511.14")
         self.assertEqual(cells["M17"], "17522.84")
-        self.assertEqual(cells["M21"], "120")
+        # FICHES is a single mutable balance, imported after the selected day.
+        # Without a dated revision, its historical value cannot be inferred.
+        self.assertNotIn("M21", cells)
+        self.assertTrue(any("M21: saldo FICHES aggiornato" in item for item in missing))
         self.assertEqual(cells["M23"], "400")
         self.assertEqual(cells["AJ12"], "0")
         self.assertFalse(any(item.startswith("M13:") for item in missing))
-        self.assertEqual(provenance["M13"], "tbops.esattore.M13")
+        self.assertEqual(provenance["M13"], "tbops.esattore.M13@2026-12-04")
+
+    def test_cash_sources_exclude_future_rows_and_blank_vlt_is_incomplete(self) -> None:
+        day = self.client.post("/operational-days", headers=self.headers,
+                               json={"day": "2026-12-04", "status": "open"})
+        self.assertEqual(day.status_code, 201, day.text)
+        blank = self.client.post("/tbops/call", headers=self.headers,
+                                 json={"method": "salvaVlt", "args": ["2026-12-04", {}]})
+        self.assertEqual(blank.status_code, 200, blank.text)
+        first_sources = self.client.get("/tbops/cash-sources?day=2026-12-04", headers=self.headers).json()["result"]
+        self.assertFalse(first_sources["available"]["AJ12"])
+        self.assertIn("AJ12", first_sources["missing_reasons"])
+
+        for saved_day, amount in (("2026-12-04", "10"), ("2026-12-05", "20")):
+            saved = self.client.post("/tbops/call", headers=self.headers,
+                                     json={"method": "salvaVlt", "args": [saved_day, {"g0_3": amount}]})
+            self.assertEqual(saved.status_code, 200, saved.text)
+        historical = self.client.get("/tbops/cash-sources?day=2026-12-04", headers=self.headers).json()["result"]
+        self.assertEqual(historical["day"], "2026-12-04")
+        self.assertEqual(historical["cells"]["AJ12"], 10)
+        current = self.client.get("/tbops/cash-sources?day=2026-12-05", headers=self.headers).json()["result"]
+        self.assertEqual(current["cells"]["AJ12"], 20)
+        with main.db() as conn:
+            cells, missing, provenance = main.derive_cash_system_cells(conn, day.json()["id"])
+        self.assertEqual(cells["AJ12"], "10")
+        self.assertEqual(provenance["AJ12"], "tbops.vlt.AJ12@2026-12-04")
+        self.assertFalse(any(item.startswith("AJ12:") for item in missing))
+
+    def test_fastbet_cumulative_is_limited_to_selected_day(self) -> None:
+        day = self.client.post("/operational-days", headers=self.headers,
+                               json={"day": "2026-12-04", "status": "open"})
+        self.assertEqual(day.status_code, 201, day.text)
+        for saved_day, amount in (("2026-12-04", "10"), ("2026-12-05", "20")):
+            saved = self.client.post("/tbops/call", headers=self.headers,
+                                     json={"method": "salvaFastbet", "args": [saved_day, {"ricarica": amount}]})
+            self.assertEqual(saved.status_code, 200, saved.text)
+        with main.db() as conn:
+            cells, _, _ = main.derive_cash_system_cells(conn, day.json()["id"])
+        self.assertEqual(cells["M16"], "10")
 
     def test_saved_gratta_vinci_updates_new_cash_and_is_audited(self) -> None:
         save = self.client.post("/tbops/call", headers=self.headers,
                                 json={"method": "salvaGv", "args": ["2026-12-04", {"pag1": "25", "prelievo": "10"}]})
         self.assertEqual(save.status_code, 200, save.text)
-        cash = self.client.post("/tbops/call", headers=self.headers,
-                                json={"method": "calcolaCassa", "args": ["2026-12-04", {}]})
+        cash = self.client.get("/tbops/cash-sources?day=2026-12-04", headers=self.headers)
         self.assertEqual(cash.status_code, 200, cash.text)
-        self.assertEqual(cash.json()["result"]["tot"]["gv"], -15)
+        self.assertEqual(cash.json()["result"]["cash"]["t"]["gv"], -15)
         audit = self.client.get("/audit-log", headers=self.headers).json()
         self.assertTrue(any(row["action"] == "tbops_salvaGv" for row in audit))
         with main.db() as conn:
@@ -177,7 +215,6 @@ class TbopsLocalTest(unittest.TestCase):
             ("salvaFastbet", ["2026-12-04", {"ricarica": "20", "prelievo": "5"}]),
             ("salvaGv", ["2026-12-04", {"pag1": "25", "prelievo": "10"}]),
             ("salvaSpese", ["2026-12-04", [{"desc": "Spesa", "imp": "4"}], [], "0", "0"]),
-            ("salvaCassa", ["2026-12-04", {"b0": "1"}]),
         ]
         for method, args in calls:
             response = self.client.post("/tbops/call", headers=self.headers,
@@ -189,11 +226,27 @@ class TbopsLocalTest(unittest.TestCase):
                                  json={"method": "leggiSport", "args": ["2026-12-04"]})
         self.assertEqual(sport.json()["result"]["valori"]["gPrec"], 10)
         self.assertEqual(sport.json()["result"]["valori"]["gCorso"], 5)
-        cash = self.client.post("/tbops/call", headers=self.headers,
-                                json={"method": "calcolaCassa", "args": ["2026-12-04", {}]})
+        cash = self.client.get("/tbops/cash-sources?day=2026-12-04", headers=self.headers)
         self.assertEqual(cash.status_code, 200, cash.text)
-        self.assertEqual(cash.json()["result"]["tot"]["gv"], -15)
-        self.assertEqual(cash.json()["result"]["tot"]["refill"], 30)
+        self.assertEqual(cash.json()["result"]["cash"]["t"]["gv"], -15)
+        self.assertEqual(cash.json()["result"]["cash"]["t"]["refill"], 30)
+
+    def test_legacy_cash_calls_are_blocked_but_saved_rows_remain_readable(self) -> None:
+        for method in ("leggiCassa", "salvaCassa", "calcolaCassa"):
+            response = self.client.post("/tbops/call", headers=self.headers,
+                                        json={"method": method, "args": ["2026-12-04", {}]})
+            self.assertEqual(response.status_code, 422, method)
+        report = self.client.post("/tbops/call", headers=self.headers,
+                                  json={"method": "reportApp", "args": ["2026-12-04"]})
+        self.assertEqual(report.status_code, 200, report.text)
+        with main.db() as conn:
+            conn.execute(
+                "INSERT INTO tbops_state (id, version, sheets_json, updated_at) VALUES (1, 1, ?, ?)",
+                ('{"CONTA_CASSA":[[],["2026-12-04T12:00:00.000Z",1]]}', main.iso_now()),
+            )
+        history = self.client.get("/tbops/operations?module=cassa&day=2026-12-04", headers=self.headers)
+        self.assertEqual(history.status_code, 200, history.text)
+        self.assertEqual(history.json()["total"], 1)
 
 
 if __name__ == "__main__":

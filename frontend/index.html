@@ -18,7 +18,7 @@
       </form>
     </div>
     <div class="app-shell">
-      <aside class="sidebar" aria-label="Navigazione principale">
+      <aside class="sidebar" id="palaceSidebar" aria-label="Navigazione principale">
         <div class="brand">
           <span class="brand-mark">P</span>
           <div>
@@ -27,12 +27,12 @@
           </div>
         </div>
 
-        <nav class="nav-list" id="mainNav"></nav>
+        <nav class="nav-list" id="mainNav" aria-label="Sezioni Palace"></nav>
       </aside>
 
       <div class="workspace">
         <header class="topbar">
-          <button class="icon-button mobile-only" id="menuToggle" type="button" aria-label="Apri menu">
+          <button class="icon-button mobile-only" id="menuToggle" type="button" aria-label="Apri menu" aria-controls="palaceSidebar" aria-expanded="false">
             <span></span>
             <span></span>
             <span></span>
@@ -40,7 +40,7 @@
 
           <div class="page-heading">
             <p id="sectionKicker">Operativita giornaliera</p>
-            <h1 id="sectionTitle">Dashboard</h1>
+            <h1 id="sectionTitle" tabindex="-1">Dashboard</h1>
           </div>
 
           <div class="session-panel" aria-label="Stato login">
@@ -62,8 +62,8 @@
                   <p>Le celle gialle senza formula sono modificabili. Tutti gli altri valori sono calcolati o importati dai comparti.</p>
                 </div>
                 <div class="cash-dashboard-meta">
-                  <label>Data <input class="meta-readonly" data-label="Data operativa" name="gg" type="date" readonly /></label>
-                  <label>Turno <select class="meta-readonly" data-label="Turno" name="shift" disabled><option value="giorno">Giorno</option></select></label>
+                  <label>Data <input class="meta-readonly" data-label="Data operativa" aria-label="Data operativa" name="gg" type="date" readonly /></label>
+                  <label>Turno <select class="meta-readonly" data-label="Turno" aria-label="Turno" name="shift" disabled><option value="giorno">Giorno</option></select></label>
                   <input name="operator_id" type="hidden" value="1" />
                 </div>
               </div>
@@ -74,23 +74,23 @@
                   <div class="cash-table coin-table">
                     <div class="cash-row cash-head"><span></span><span>TAGLIO</span><span>PEZZI</span><span>TOTALE</span></div>
                     <div class="coin-group sealed">SIGILLATE</div>
-                    <div class="cash-row"><span></span><strong>0,01 €</strong><input class="editable-cell" data-label="Sigillate 0,01 €" name="sealed_coin_001" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_001">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,02 €</strong><input class="editable-cell" data-label="Sigillate 0,02 €" name="sealed_coin_002" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_002">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,05 €</strong><input class="editable-cell" data-label="Sigillate 0,05 €" name="sealed_coin_005" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_005">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,10 €</strong><input class="editable-cell" data-label="Sigillate 0,10 €" name="sealed_coin_010" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_010">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,20 €</strong><input class="editable-cell" data-label="Sigillate 0,20 €" name="sealed_coin_020" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_020">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>2,00 €</strong><input class="editable-cell" data-label="Sigillate 2,00 €" name="sealed_coin_2" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_2">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>1,00 €</strong><input class="editable-cell" data-label="Sigillate 1,00 €" name="sealed_coin_1" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_1">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,50 €</strong><input class="editable-cell" data-label="Sigillate 0,50 €" name="sealed_coin_050" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_050">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,01 €</strong><input class="editable-cell" data-label="Sigillate 0,01 €" aria-label="Sigillate 0,01 €" name="sealed_coin_001" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_001">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,02 €</strong><input class="editable-cell" data-label="Sigillate 0,02 €" aria-label="Sigillate 0,02 €" name="sealed_coin_002" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_002">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,05 €</strong><input class="editable-cell" data-label="Sigillate 0,05 €" aria-label="Sigillate 0,05 €" name="sealed_coin_005" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_005">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,10 €</strong><input class="editable-cell" data-label="Sigillate 0,10 €" aria-label="Sigillate 0,10 €" name="sealed_coin_010" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_010">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,20 €</strong><input class="editable-cell" data-label="Sigillate 0,20 €" aria-label="Sigillate 0,20 €" name="sealed_coin_020" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_020">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>2,00 €</strong><input class="editable-cell" data-label="Sigillate 2,00 €" aria-label="Sigillate 2,00 €" name="sealed_coin_2" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_2">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>1,00 €</strong><input class="editable-cell" data-label="Sigillate 1,00 €" aria-label="Sigillate 1,00 €" name="sealed_coin_1" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_1">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,50 €</strong><input class="editable-cell" data-label="Sigillate 0,50 €" aria-label="Sigillate 0,50 €" name="sealed_coin_050" type="number" min="0" step="1" value="0" /><output data-line="sealed_coin_050">€ 0,00</output></div>
                     <div class="coin-group loose">SFUSE</div>
-                    <div class="cash-row"><span></span><strong>2,00 €</strong><input class="editable-cell" data-label="Sfuse 2,00 €" name="loose_coin_2" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_2">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>1,00 €</strong><input class="editable-cell" data-label="Sfuse 1,00 €" name="loose_coin_1" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_1">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,50 €</strong><input class="editable-cell" data-label="Sfuse 0,50 €" name="loose_coin_050" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_050">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,20 €</strong><input class="editable-cell" data-label="Sfuse 0,20 €" name="loose_coin_020" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_020">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,10 €</strong><input class="editable-cell" data-label="Sfuse 0,10 €" name="loose_coin_010" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_010">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,05 €</strong><input class="editable-cell" data-label="Sfuse 0,05 €" name="loose_coin_005" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_005">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,02 €</strong><input class="editable-cell" data-label="Sfuse 0,02 €" name="loose_coin_002" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_002">€ 0,00</output></div>
-                    <div class="cash-row"><span></span><strong>0,01 €</strong><input class="editable-cell" data-label="Sfuse 0,01 €" name="loose_coin_001" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_001">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>2,00 €</strong><input class="editable-cell" data-label="Sfuse 2,00 €" aria-label="Sfuse 2,00 €" name="loose_coin_2" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_2">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>1,00 €</strong><input class="editable-cell" data-label="Sfuse 1,00 €" aria-label="Sfuse 1,00 €" name="loose_coin_1" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_1">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,50 €</strong><input class="editable-cell" data-label="Sfuse 0,50 €" aria-label="Sfuse 0,50 €" name="loose_coin_050" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_050">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,20 €</strong><input class="editable-cell" data-label="Sfuse 0,20 €" aria-label="Sfuse 0,20 €" name="loose_coin_020" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_020">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,10 €</strong><input class="editable-cell" data-label="Sfuse 0,10 €" aria-label="Sfuse 0,10 €" name="loose_coin_010" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_010">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,05 €</strong><input class="editable-cell" data-label="Sfuse 0,05 €" aria-label="Sfuse 0,05 €" name="loose_coin_005" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_005">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,02 €</strong><input class="editable-cell" data-label="Sfuse 0,02 €" aria-label="Sfuse 0,02 €" name="loose_coin_002" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_002">€ 0,00</output></div>
+                    <div class="cash-row"><span></span><strong>0,01 €</strong><input class="editable-cell" data-label="Sfuse 0,01 €" aria-label="Sfuse 0,01 €" name="loose_coin_001" type="number" min="0" step="1" value="0" /><output data-line="loose_coin_001">€ 0,00</output></div>
                     <div class="cash-row total-row"><strong>TOTALE MONETE</strong><span></span><span></span><output id="coinTotal">€ 0,00</output></div>
                   </div>
                 </section>
@@ -99,13 +99,13 @@
                   <h3>BANCONOTE</h3>
                   <div class="cash-table note-table">
                     <div class="cash-row cash-head"><span>TAGLIO</span><span>PEZZI</span><span>TOTALE</span></div>
-                    <div class="cash-row"><strong>500,00 €</strong><input class="editable-cell" data-label="Banconote 500 €" name="note_500" type="number" min="0" step="1" value="0" /><output data-line="note_500">€ 0,00</output></div>
-                    <div class="cash-row"><strong>200,00 €</strong><input class="editable-cell" data-label="Banconote 200 €" name="note_200" type="number" min="0" step="1" value="0" /><output data-line="note_200">€ 0,00</output></div>
-                    <div class="cash-row"><strong>100,00 €</strong><input class="editable-cell" data-label="Banconote 100 €" name="note_100" type="number" min="0" step="1" value="0" /><output data-line="note_100">€ 0,00</output></div>
-                    <div class="cash-row"><strong>50,00 €</strong><input class="editable-cell" data-label="Banconote 50 €" name="note_50" type="number" min="0" step="1" value="0" /><output data-line="note_50">€ 0,00</output></div>
-                    <div class="cash-row"><strong>20,00 €</strong><input class="editable-cell" data-label="Banconote 20 €" name="note_20" type="number" min="0" step="1" value="0" /><output data-line="note_20">€ 0,00</output></div>
-                    <div class="cash-row"><strong>10,00 €</strong><input class="editable-cell" data-label="Banconote 10 €" name="note_10" type="number" min="0" step="1" value="0" /><output data-line="note_10">€ 0,00</output></div>
-                    <div class="cash-row"><strong>5,00 €</strong><input class="editable-cell" data-label="Banconote 5 €" name="note_5" type="number" min="0" step="1" value="0" /><output data-line="note_5">€ 0,00</output></div>
+                    <div class="cash-row"><strong>500,00 €</strong><input class="editable-cell" data-label="Banconote 500 €" aria-label="Banconote 500 €" name="note_500" type="number" min="0" step="1" value="0" /><output data-line="note_500">€ 0,00</output></div>
+                    <div class="cash-row"><strong>200,00 €</strong><input class="editable-cell" data-label="Banconote 200 €" aria-label="Banconote 200 €" name="note_200" type="number" min="0" step="1" value="0" /><output data-line="note_200">€ 0,00</output></div>
+                    <div class="cash-row"><strong>100,00 €</strong><input class="editable-cell" data-label="Banconote 100 €" aria-label="Banconote 100 €" name="note_100" type="number" min="0" step="1" value="0" /><output data-line="note_100">€ 0,00</output></div>
+                    <div class="cash-row"><strong>50,00 €</strong><input class="editable-cell" data-label="Banconote 50 €" aria-label="Banconote 50 €" name="note_50" type="number" min="0" step="1" value="0" /><output data-line="note_50">€ 0,00</output></div>
+                    <div class="cash-row"><strong>20,00 €</strong><input class="editable-cell" data-label="Banconote 20 €" aria-label="Banconote 20 €" name="note_20" type="number" min="0" step="1" value="0" /><output data-line="note_20">€ 0,00</output></div>
+                    <div class="cash-row"><strong>10,00 €</strong><input class="editable-cell" data-label="Banconote 10 €" aria-label="Banconote 10 €" name="note_10" type="number" min="0" step="1" value="0" /><output data-line="note_10">€ 0,00</output></div>
+                    <div class="cash-row"><strong>5,00 €</strong><input class="editable-cell" data-label="Banconote 5 €" aria-label="Banconote 5 €" name="note_5" type="number" min="0" step="1" value="0" /><output data-line="note_5">€ 0,00</output></div>
                     <div class="cash-row total-row"><strong>TOTALE BANCONOTE</strong><span></span><output id="banknoteTotal">€ 0,00</output></div>
                   </div>
 
@@ -120,8 +120,8 @@
                   <h3>CASSETTI</h3>
                   <div class="cash-table drawer-table">
                     <div class="cash-row cash-head"><span>TIPO</span><span>IMPORTO</span></div>
-                    <label class="cash-row"><span>NOVOCASH</span><input class="editable-cell" data-label="Novocash" name="drawer_novocash" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row ticket"><span>TICKET VLT/POS</span><input class="editable-cell" data-label="Ticket VLT/POS" name="drawer_ticket_vlt_pos" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>NOVOCASH</span><input class="editable-cell" data-label="Novocash" aria-label="Novocash" name="drawer_novocash" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row ticket"><span>TICKET VLT/POS</span><input class="editable-cell" data-label="Ticket VLT/POS" aria-label="Ticket VLT/POS" name="drawer_ticket_vlt_pos" type="number" step="0.01" value="0" /></label>
                     <div class="cash-row muted-row"><span>VERIF. SIGA.</span><output data-readonly="drawer_verifica_sigarette">n.d.</output></div>
                     <div class="cash-row vlt-row"><span>VLT</span><output data-readonly="drawer_vlt">n.d.</output></div>
                     <div class="cash-row cigarette-row"><span>SIGARETTE</span><output data-readonly="drawer_sigarette">n.d.</output></div>
@@ -146,10 +146,10 @@
                 <section class="excel-block shift-block">
                   <h3>TURNO</h3>
                   <div class="cash-table adjustment-table">
-                    <label class="cash-row"><span>SCHEDINE DA REF.</span><input class="editable-cell" data-label="Schedine da refertare" name="adj_schedine_da_refill" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row"><span>TKT PAGATI</span><input class="editable-cell" data-label="Ticket pagati" name="adj_ticket_pagati" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row"><span>SCASS. VLT/SELF</span><input class="editable-cell" data-label="Scassettamento VLT/Self" name="adj_scasso_vlt_self" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row"><span>DIFF VLT</span><input class="editable-cell" data-label="Differenza VLT" name="adj_differenza_vlt" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>SCHEDINE DA REF.</span><input class="editable-cell" data-label="Schedine da refertare" aria-label="Schedine da refertare" name="adj_schedine_da_refill" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>TKT PAGATI</span><input class="editable-cell" data-label="Ticket pagati" aria-label="Ticket pagati" name="adj_ticket_pagati" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>SCASS. VLT/SELF</span><input class="editable-cell" data-label="Scassettamento VLT/Self" aria-label="Scassettamento VLT/Self" name="adj_scasso_vlt_self" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>DIFF VLT</span><input class="editable-cell" data-label="Differenza VLT" aria-label="Differenza VLT" name="adj_differenza_vlt" type="number" step="0.01" value="0" /></label>
                     <div class="cash-row secondary-input"><span>ACCONTO BET1</span><output data-cell="P14">n.d.</output></div>
                     <div class="cash-row secondary-input"><span>ACCONTO BET2</span><output data-cell="P15">n.d.</output></div>
                     <div class="cash-row secondary-input"><span>ACCONTO BET3</span><output data-cell="P16">n.d.</output></div>
@@ -158,11 +158,11 @@
                   </div>
 
                   <div class="cash-table refill-table">
-                    <label class="cash-row"><span>REFILL/SCASS. BET1</span><input class="editable-cell" data-label="Refill/Scass. BET1" name="adj_refill_bet1" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row"><span>REFILL/SCASS. BET2</span><input class="editable-cell" data-label="Refill/Scass. BET2" name="adj_refill_bet2" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row"><span>REFILL/SCASS. BET3</span><input class="editable-cell" data-label="Refill/Scass. BET3" name="adj_refill_bet3" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row"><span>REFILL VLT</span><input class="editable-cell" data-label="Refill VLT" name="adj_refill_vlt" type="number" step="0.01" value="0" /></label>
-                    <label class="cash-row"><span>NOVO BLOCCATA</span><input class="editable-cell" data-label="Novo bloccata" name="adj_novo_bloccata" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>REFILL/SCASS. BET1</span><input class="editable-cell" data-label="Refill/Scass. BET1" aria-label="Refill/Scass. BET1" name="adj_refill_bet1" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>REFILL/SCASS. BET2</span><input class="editable-cell" data-label="Refill/Scass. BET2" aria-label="Refill/Scass. BET2" name="adj_refill_bet2" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>REFILL/SCASS. BET3</span><input class="editable-cell" data-label="Refill/Scass. BET3" aria-label="Refill/Scass. BET3" name="adj_refill_bet3" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>REFILL VLT</span><input class="editable-cell" data-label="Refill VLT" aria-label="Refill VLT" name="adj_refill_vlt" type="number" step="0.01" value="0" /></label>
+                    <label class="cash-row"><span>NOVO BLOCCATA</span><input class="editable-cell" data-label="Novo bloccata" aria-label="Novo bloccata" name="adj_novo_bloccata" type="number" step="0.01" value="0" /></label>
                   </div>
                 </section>
               </div>
@@ -413,8 +413,8 @@
                   <h2>Ultimi eventi di audit</h2>
                 </div>
                 <div class="log-filters">
-                  <input class="editable-cell" id="logSearch" type="search" placeholder="Cerca azione, utente, comparto" />
-                  <select id="logArea">
+                  <input class="editable-cell" id="logSearch" type="search" aria-label="Cerca nel Master Log" placeholder="Cerca azione, utente, comparto" />
+                  <select id="logArea" aria-label="Filtra comparto nel Master Log">
                     <option value="">Tutti i comparti</option>
                     <option value="cash">Conta Cassa</option>
                     <option value="vlt">VLT</option>
@@ -428,7 +428,7 @@
                     <option value="spese">Spese/Fiches</option>
                     <option value="cassa">Conta Cassa modulo</option>
                   </select>
-                  <select id="logAction">
+                  <select id="logAction" aria-label="Filtra azione nel Master Log">
                     <option value="">Tutte le azioni</option>
                     <option value="create">Creazione</option>
                     <option value="update">Modifica</option>
@@ -443,11 +443,25 @@
               <p class="form-note" id="logStatus" role="status"></p>
               <div class="table-wrap">
                 <table>
-                  <thead><tr><th>Data/Ora</th><th>Utente</th><th>Sezione / campo</th><th>Azione</th><th>Valore precedente</th><th>Valore successivo</th></tr></thead>
+                  <thead><tr><th>Data/Ora</th><th>Utente</th><th>Sezione / campo</th><th>Azione</th><th>Valore precedente</th><th>Valore successivo</th><th>Dettagli</th></tr></thead>
                   <tbody id="logRows"></tbody>
                 </table>
               </div>
             </div>
+            <section class="panel" id="tbopsRevisionDetails" aria-labelledby="tbopsRevisionHeading" tabindex="-1" hidden>
+              <h3 id="tbopsRevisionHeading">Modifiche della revisione</h3>
+              <p id="tbopsRevisionStatus" role="status"></p>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Scheda</th><th>Riga</th><th>Prima</th><th>Dopo</th></tr></thead>
+                  <tbody id="tbopsRevisionRows"></tbody>
+                </table>
+              </div>
+              <div class="form-actions top-gap">
+                <button class="secondary-button" id="tbopsRevisionPrevious" type="button" disabled>Modifiche precedenti</button>
+                <button class="secondary-button" id="tbopsRevisionNext" type="button" disabled>Modifiche successive</button>
+              </div>
+            </section>
           </section>
         </main>
       </div>

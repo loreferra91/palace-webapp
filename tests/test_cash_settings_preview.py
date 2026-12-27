@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from backend.excel_import_audit import preview_cash_setting_literals
 
+SOURCE = Path(__file__).resolve().parents[1] / "Contabilità Palace 2026.xlsx"
+pytestmark = pytest.mark.skipif(not SOURCE.is_file(), reason="Workbook Palace privato non disponibile")
 
 def test_cash_setting_preview_reads_literals_without_writes() -> None:
-    source = Path(__file__).resolve().parents[1] / "Contabilità Palace 2026.xlsx"
-    preview = preview_cash_setting_literals(source)
+    preview = preview_cash_setting_literals(SOURCE)
     entries = {entry["coordinate"]: entry for entry in preview["entries"]}
 
     assert preview["mode"] == "DRY_RUN"

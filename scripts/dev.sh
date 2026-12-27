@@ -43,7 +43,12 @@ if [[ ! -x .venv/bin/python ]]; then
 fi
 
 VENV_PYTHON="${ROOT}/.venv/bin/python"
-"${VENV_PYTHON}" -m pip install -r requirements.txt
+REQ_STAMP="${ROOT}/.venv/.requirements.sha256"
+REQ_HASH="$("${VENV_PYTHON}" -c 'import hashlib,sys; h=hashlib.sha256(); [h.update(open(path,"rb").read()) for path in sys.argv[1:]]; print(h.hexdigest())' requirements.txt constraints.txt)"
+if [[ ! -f "${REQ_STAMP}" || "$(cat "${REQ_STAMP}")" != "${REQ_HASH}" ]] || ! "${VENV_PYTHON}" -m pip check >/dev/null 2>&1; then
+  "${VENV_PYTHON}" -m pip install -r requirements.txt
+  printf '%s\n' "${REQ_HASH}" > "${REQ_STAMP}"
+fi
 
 if ! command -v node >/dev/null 2>&1; then
   for candidate in /opt/homebrew/bin/node /usr/local/bin/node "${HOME}/.nvm"/versions/node/*/bin/node; do
@@ -64,6 +69,7 @@ cleanup() {
   echo "Fermo Palace..."
   [[ -n "${BACKEND_PID:-}" ]] && kill "${BACKEND_PID}" 2>/dev/null || true
   [[ -n "${FRONTEND_PID:-}" ]] && kill "${FRONTEND_PID}" 2>/dev/null || true
+  [[ -n "${BACKUP_PID:-}" ]] && kill "${BACKUP_PID}" 2>/dev/null || true
 }
 trap cleanup INT TERM EXIT
 
@@ -101,6 +107,9 @@ wait_for_url() {
 
 wait_for_url "Backend API" "http://127.0.0.1:${BACKEND_PORT}/docs" "${BACKEND_PID}"
 wait_for_url "Frontend UI" "http://127.0.0.1:${FRONTEND_PORT}" "${FRONTEND_PID}"
+
+"${VENV_PYTHON}" scripts/backup_sqlite.py --watch &
+BACKUP_PID=$!
 
 if [[ "${PALACE_OPEN_BROWSER:-1}" == "1" ]] && command -v open >/dev/null 2>&1; then
   open "http://127.0.0.1:${FRONTEND_PORT}"

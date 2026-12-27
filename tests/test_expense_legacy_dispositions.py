@@ -14,6 +14,7 @@ from backend import main
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "Contabilità Palace 2026.xlsx"
+pytestmark = pytest.mark.skipif(not SOURCE.is_file(), reason="Workbook Palace privato non disponibile")
 
 
 @pytest.fixture

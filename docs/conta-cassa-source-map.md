@@ -1,6 +1,14 @@
 # Mappa sorgenti Conta Cassa
 
-Stato: consolidamento tecnico. Fonte: `Contabilità Palace 2026.xlsx`, foglio `CONTA CASSA`.
+Stato: mappa tecnica delle sorgenti e delle condizioni di disponibilità. Fonte: `Contabilità Palace 2026.xlsx`, foglio `CONTA CASSA`.
+
+## Sorgenti operative Novità
+
+Nella configurazione corrente, la Conta Cassa principale legge i saldi dei moduli Novità locali. Il calcolo riceve la giornata operativa richiesta e considera soltanto le righe datate fino a quel giorno; una registrazione successiva non modifica retroattivamente i saldi del giorno precedente. La provenienza include la data di cutoff (`tbops.<modulo>.<cella>@<giorno>`).
+
+Una scheda esistente non rende da sola disponibile una sorgente: devono esserci dati operativi della giornata o precedenti. Gli avvisi dei moduli sono riportati tra le cause di `INCOMPLETE`. La pagina Conta Cassa interna ai vecchi moduli Novità e i suoi metodi di salvataggio/calcolo sono disabilitati; resta disponibile lo storico nel registro operazioni.
+
+`FICHES` conserva un unico saldo modificabile, senza revisioni storiche datate nelle registrazioni precedenti. Quando l'ultima modifica è successiva alla giornata richiesta, `M21` resta `INCOMPLETE`: il saldo di quel giorno non può essere ricostruito senza un ledger datato. Le nuove revisioni dello stato TBOPS conservano prima e dopo di ogni modifica, ma non creano retroattivamente la cronologia mancante.
 
 Questa mappa separa tre categorie che non devono essere confuse:
 

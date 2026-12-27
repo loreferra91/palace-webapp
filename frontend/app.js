@@ -9,6 +9,7 @@ const localDate = new Date();
 const today = `${localDate.getFullYear()}-${String(localDate.getMonth() + 1).padStart(2, "0")}-${String(localDate.getDate()).padStart(2, "0")}`;
 let token = sessionStorage.getItem("palace_token") || "";
 let loginResolver = null;
+let loginPromise = null;
 let currentDayId = 0;
 let currentDayDate = "";
 let currentDayStatus = "";
@@ -30,7 +31,12 @@ let excelHistorySheets = [];
 let excelHistoryOffset = 0;
 let operationOffset = 0;
 let operationLoadSequence = 0;
+let auditLoadSequence = 0;
+let tbopsRevisionVersion = null;
+let tbopsRevisionOffset = 0;
+let tbopsRevisionLoadSequence = 0;
 const OPERATION_PAGE_SIZE = 50;
+const TBOPS_REVISION_PAGE_SIZE = 100;
 const EXCEL_HISTORY_PAGE_SIZE = 40;
 const EXCEL_HISTORY_CELL_PAGE_SIZE = 100;
 const fieldInitialValues = new WeakMap();
@@ -146,8 +152,12 @@ function submitWithFeedback(handler) {
 
 async function ensureLogin() {
   if (token) return;
+  if (loginPromise) return loginPromise;
   qs("#loginGate").hidden = false;
-  return new Promise((resolve) => { loginResolver = resolve; });
+  qs(".app-shell").inert = true;
+  qs("#loginForm [name='email']").focus();
+  loginPromise = new Promise((resolve) => { loginResolver = resolve; });
+  return loginPromise;
 }
 
 async function submitLogin(event) {
@@ -162,13 +172,29 @@ async function submitLogin(event) {
     }, false);
     token = result.access_token;
     sessionStorage.setItem("palace_token", token);
+    currentUserRole = result.user.role;
+    ++auditLoadSequence;
+    clearTbopsRevisionView();
+    qs("#logRows").replaceChildren();
+    qs("#importNovitaHistory").hidden = !["admin", "manager"].includes(currentUserRole);
     form.elements.password.value = "";
     qs("#loginGate").hidden = true;
+    qs(".app-shell").inert = false;
     qs("#sessionRole").textContent = `${result.user.name} · ${result.user.role}`;
     loginResolver?.();
     loginResolver = null;
+    loginPromise = null;
+    qsa(".module-iframe[src]").forEach((frame) => { frame.src = frame.src; });
+    qs("#sectionTitle").focus();
+    loadSettings();
+    if (qs("#master-log")?.classList.contains("active")) {
+      loadAuditLog();
+      loadOperations();
+    }
   } catch (loginError) {
-    error.textContent = "Credenziali non valide o utente non attivo.";
+    error.textContent = String(loginError?.message || "").includes("429")
+      ? "Troppi tentativi di accesso. Riprova tra cinque minuti."
+      : "Credenziali non valide o utente non attivo.";
   }
 }
 
@@ -176,6 +202,10 @@ async function logout() {
   if (token) await api("/auth/logout", { method: "POST" }, false).catch(() => null);
   token = "";
   sessionStorage.removeItem("palace_token");
+  currentUserRole = "";
+  ++auditLoadSequence;
+  clearTbopsRevisionView();
+  qs("#logRows").replaceChildren();
   qs("#sessionRole").textContent = "Sessione non autenticata";
   ensureLogin();
 }
@@ -220,7 +250,6 @@ async function ensureOperationalDay(requestedDate = qs("#cashForm [name='gg']")?
 
 function activate(route) {
   const target = route || "dashboard";
-  if (typeof dailyLeave === "function" && target !== "inserimento") dailyLeave();
   qsa(".view").forEach((view) => view.classList.toggle("active", view.id === target));
   qsa(".nav-button").forEach((button) => button.classList.toggle("active", button.dataset.route === target));
   const view = qs(`#${target}`);
@@ -238,12 +267,27 @@ function activate(route) {
   }
   qs("#sectionTitle").textContent = view?.dataset.title || "Dashboard";
   qs("#sectionKicker").textContent = view?.dataset.kicker || "Operativita giornaliera";
-  document.querySelector(".sidebar")?.classList.remove("open");
-  if (target === "inserimento" && typeof dailyOpen === "function") dailyOpen();
+  if (qs(".sidebar")?.classList.contains("open")) {
+    setMobileMenu(false);
+    qs("#sectionTitle").focus();
+  }
+}
+
+const mobileMenuQuery = window.matchMedia("(max-width: 820px)");
+
+function setMobileMenu(open) {
+  const sidebar = qs(".sidebar");
+  const toggle = qs("#menuToggle");
+  const isOpen = mobileMenuQuery.matches && open;
+  sidebar.classList.toggle("open", isOpen);
+  sidebar.inert = mobileMenuQuery.matches && !isOpen;
+  toggle.setAttribute("aria-expanded", String(isOpen));
+  toggle.setAttribute("aria-label", isOpen ? "Chiudi menu" : "Apri menu");
+  if (isOpen) sidebar.querySelector(".nav-button")?.focus();
 }
 
 function renderNav() {
-  qs("#mainNav").innerHTML = navItems.map(([route, icon, label]) => `<button class="nav-button" data-route="${route}" type="button"><span class="nav-icon">${icon}</span><span>${label}</span></button>`).join("");
+  qs("#mainNav").innerHTML = navItems.map(([route, icon, label]) => `<button class="nav-button" data-route="${route}" type="button"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${label}</span></button>`).join("");
   qsa(".nav-button, [data-route]").forEach((button) => button.addEventListener("click", () => activate(button.dataset.route)));
 }
 
@@ -332,21 +376,74 @@ function renderAuditRows(audit = []) {
       const text = typeof value === "object" ? JSON.stringify(value) : String(value);
       return text.length > 140 ? `${text.slice(0, 137)}…` : text;
     };
-    return `<tr data-module="${escapeHtml(row.module || "")}" data-action="${escapeHtml(action)}"><td>${escapeHtml(new Date(row.created_at).toLocaleString("it-IT"))}</td><td>${escapeHtml(user)}</td><td>${escapeHtml(reference)}</td><td>${escapeHtml(action)}</td><td>${escapeHtml(printable(oldValue))}</td><td>${escapeHtml(printable(newValue))}</td></tr>`;
-  }).join("") || `<tr><td colspan="6">Nessun evento nel Master Log.</td></tr>`;
+    const revision = Number(row.new_value?.version);
+    const canInspect = ["admin", "manager"].includes(currentUserRole)
+      && table === "tbops_state" && typeof row.new_value?.state_sha256 === "string"
+      && Number.isSafeInteger(revision) && revision > 0;
+    const details = canInspect
+      ? `<button class="ghost-button tbops-revision-button" type="button" data-version="${revision}" aria-label="Vedi modifiche revisione ${revision}">Vedi modifiche</button>`
+      : "";
+    return `<tr data-module="${escapeHtml(row.module || "")}" data-action="${escapeHtml(action)}"><td>${escapeHtml(new Date(row.created_at).toLocaleString("it-IT"))}</td><td>${escapeHtml(user)}</td><td>${escapeHtml(reference)}</td><td>${escapeHtml(action)}</td><td>${escapeHtml(printable(oldValue))}</td><td>${escapeHtml(printable(newValue))}</td><td>${details}</td></tr>`;
+  }).join("") || `<tr><td colspan="7">Nessun evento nel Master Log.</td></tr>`;
   qs("#logRows").innerHTML = rows;
   applyAuditFilters();
 }
 
+function clearTbopsRevisionView() {
+  ++tbopsRevisionLoadSequence;
+  tbopsRevisionVersion = null;
+  tbopsRevisionOffset = 0;
+  qs("#tbopsRevisionDetails").hidden = true;
+  qs("#tbopsRevisionStatus").textContent = "";
+  qs("#tbopsRevisionRows").replaceChildren();
+  qs("#tbopsRevisionPrevious").disabled = true;
+  qs("#tbopsRevisionNext").disabled = true;
+}
+
+async function loadTbopsRevision() {
+  if (!Number.isSafeInteger(tbopsRevisionVersion) || !["admin", "manager"].includes(currentUserRole)) return;
+  const sequence = ++tbopsRevisionLoadSequence;
+  const details = qs("#tbopsRevisionDetails");
+  const status = qs("#tbopsRevisionStatus");
+  details.hidden = false;
+  status.textContent = "Caricamento modifiche…";
+  try {
+    const result = await api(`/tbops/revisions/${tbopsRevisionVersion}?limit=${TBOPS_REVISION_PAGE_SIZE}&offset=${tbopsRevisionOffset}`);
+    if (sequence !== tbopsRevisionLoadSequence) return;
+    qs("#tbopsRevisionHeading").textContent = `Modifiche della revisione ${result.version}`;
+    const start = result.total_changes ? result.offset + 1 : 0;
+    const end = result.offset + result.items.length;
+    status.textContent = `${result.action} · ${start}–${end} di ${result.total_changes} righe modificate`;
+    qs("#tbopsRevisionRows").innerHTML = result.items.map((item) => {
+      const before = item.old_values == null ? "—" : JSON.stringify(item.old_values);
+      const after = item.new_values == null ? "—" : JSON.stringify(item.new_values);
+      return `<tr><td>${escapeHtml(item.sheet)}</td><td>${escapeHtml(item.row_number)}</td><td><pre>${escapeHtml(before)}</pre></td><td><pre>${escapeHtml(after)}</pre></td></tr>`;
+    }).join("") || `<tr><td colspan="4">Nessuna riga modificata.</td></tr>`;
+    qs("#tbopsRevisionPrevious").disabled = result.offset === 0;
+    qs("#tbopsRevisionNext").disabled = end >= result.total_changes;
+    details.focus();
+  } catch (error) {
+    if (sequence !== tbopsRevisionLoadSequence) return;
+    status.textContent = `Modifiche non disponibili: ${friendlyApiError(error)}`;
+    qs("#tbopsRevisionRows").innerHTML = "";
+    qs("#tbopsRevisionPrevious").disabled = true;
+    qs("#tbopsRevisionNext").disabled = true;
+  }
+}
+
 async function loadAuditLog() {
+  const sequence = ++auditLoadSequence;
+  const sessionToken = token;
   const status = qs("#logStatus");
   try {
     const audit = await api("/audit-log");
+    if (sequence !== auditLoadSequence || sessionToken !== token) return;
     renderAuditRows(audit);
     if (status) status.textContent = `${audit.length} eventi recenti · gli eventi originali restano nel database.`;
     const recentActivity = qs("#recentActivity");
     if (recentActivity) recentActivity.innerHTML = audit.slice(0, 6).map((row) => `<li><strong>${escapeHtml(row.action)}</strong><span>${escapeHtml(row.module || row.entity_table || row.table_name)} #${escapeHtml(row.record_id || "-")}</span></li>`).join("");
   } catch (error) {
+    if (sequence !== auditLoadSequence || sessionToken !== token) return;
     if (status) status.textContent = `Log non disponibile: ${friendlyApiError(error)}`;
   }
 }
@@ -535,14 +632,16 @@ async function renderDashboard() {
   const statusList = qs("#statusList");
   if (statusList) statusList.innerHTML = [["Backend API", "Connesso", "success"], ["Sessione utente", token ? "Autenticata" : "Non attiva", token ? "success" : "warning"], ["Master Log", "Audit backend append-only", "success"], ["Excel", "Formula Conta Cassa versionata", "success"]].map(([a,b,s]) => `<li><span class="pill ${s}"></span><div><strong>${a}</strong><small>${b}</small></div></li>`).join("");
   try {
-    const { result } = await api("/tbops/cash-sources");
+    const selectedDay = qs("#cashForm [name='gg']")?.value || today;
+    const { result } = await api(`/tbops/cash-sources?day=${encodeURIComponent(selectedDay)}`);
     const available = result.available || {};
     const ready = Object.values(available).filter(Boolean).length;
+    const missing = result.missing_reasons || {};
     const metrics = [
-      ["Sorgenti Conta Cassa", `${ready}/${Object.keys(available).length}`, "Saldi disponibili dai nuovi moduli"],
-      ["VLT da Esattore", available.M13 ? formatCurrency(result.cells.M13) : "n.d.", "Saldo del nuovo modulo Esattore"],
-      ["Sport/VR/Ippica", available.M17 ? formatCurrency(result.cells.M17) : "n.d.", "Saldo del nuovo modulo Sport"],
-      ["Giornata", today, currentDayId ? `ID ${currentDayId}` : "da aprire"],
+      ["Sorgenti Conta Cassa", `${ready}/${Object.keys(available).length}`, ready === Object.keys(available).length ? "Sorgenti della giornata complete" : "Verifica i prerequisiti mancanti nella Conta Cassa"],
+      ["VLT da Esattore", available.M13 ? formatCurrency(result.cells.M13) : "n.d.", available.M13 ? "Saldo del nuovo modulo Esattore" : (missing.M13 || "Sorgente incompleta")],
+      ["Sport/VR/Ippica", available.M17 ? formatCurrency(result.cells.M17) : "n.d.", available.M17 ? "Saldo del nuovo modulo Sport" : (missing.M17 || "Sorgente incompleta")],
+      ["Giornata", result.day || selectedDay, currentDayId && currentDayDate === selectedDay ? `ID ${currentDayId}` : "da aprire"],
     ];
     const metricGrid = qs("#metricGrid");
     if (metricGrid) metricGrid.innerHTML = metrics.map(([label, value, hint]) => `<article class="metric-card"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><em>${escapeHtml(hint)}</em></article>`).join("");
@@ -1921,10 +2020,34 @@ async function init() {
     sportDayInput.max = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(2, "0")}-${String(tomorrowDate.getDate()).padStart(2, "0")}`;
   }
   renderNav();
+  setMobileMenu(false);
+  mobileMenuQuery.addEventListener("change", () => setMobileMenu(false));
+  document.addEventListener("keydown", (event) => {
+    if (!mobileMenuQuery.matches || !qs(".sidebar").classList.contains("open")) return;
+    if (event.key === "Escape") {
+      setMobileMenu(false);
+      qs("#menuToggle").focus();
+    } else if (event.key === "Tab") {
+      const buttons = qsa(".sidebar .nav-button");
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+  });
   renderStaticTables();
   registerApplicationAudit();
   activate("dashboard");
-  qs("#menuToggle")?.addEventListener("click", () => document.querySelector(".sidebar").classList.toggle("open"));
+  qs("#menuToggle")?.addEventListener("click", () => {
+    const opening = !qs(".sidebar").classList.contains("open");
+    setMobileMenu(opening);
+    if (!opening) qs("#menuToggle").focus();
+  });
   qs("#loginForm")?.addEventListener("submit", submitLogin);
   qs("#logoutButton")?.addEventListener("click", logout);
   qs("#cashForm")?.addEventListener("input", updateCashPreview);
@@ -1951,6 +2074,21 @@ async function init() {
   qs("#logArea")?.addEventListener("change", applyAuditFilters);
   qs("#logAction")?.addEventListener("change", applyAuditFilters);
   qs("#logSearch")?.addEventListener("input", applyAuditFilters);
+  qs("#logRows")?.addEventListener("click", (event) => {
+    const button = event.target.closest(".tbops-revision-button");
+    if (!button || !["admin", "manager"].includes(currentUserRole)) return;
+    tbopsRevisionVersion = Number(button.dataset.version);
+    tbopsRevisionOffset = 0;
+    loadTbopsRevision();
+  });
+  qs("#tbopsRevisionPrevious")?.addEventListener("click", () => {
+    tbopsRevisionOffset = Math.max(0, tbopsRevisionOffset - TBOPS_REVISION_PAGE_SIZE);
+    loadTbopsRevision();
+  });
+  qs("#tbopsRevisionNext")?.addEventListener("click", () => {
+    tbopsRevisionOffset += TBOPS_REVISION_PAGE_SIZE;
+    loadTbopsRevision();
+  });
   ["#operationModule", "#operationDay"].forEach((selector) => qs(selector)?.addEventListener("change", () => {
     operationOffset = 0;
     loadOperations();

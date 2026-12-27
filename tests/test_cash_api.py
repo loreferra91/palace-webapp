@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
+PRIVATE_WORKBOOK_AVAILABLE = (Path(__file__).resolve().parents[1] / "Contabilità Palace 2026.xlsx").is_file()
 sys.path.insert(0, str(BACKEND_DIR))
 
 
@@ -290,6 +291,7 @@ class CashApiTest(unittest.TestCase):
         )
         self.assertEqual(closed.status_code, 403, closed.text)
 
+    @unittest.skipUnless(PRIVATE_WORKBOOK_AVAILABLE, "Workbook Palace privato non disponibile")
     def test_admin_setting_supplies_literal_excel_cell_with_provenance(self) -> None:
         setting_key = "cash.acconto_bet1"
         try:
@@ -324,6 +326,7 @@ class CashApiTest(unittest.TestCase):
             with self.main.db() as conn:
                 conn.execute("DELETE FROM settings WHERE key = ?", (setting_key,))
 
+    @unittest.skipUnless(PRIVATE_WORKBOOK_AVAILABLE, "Workbook Palace privato non disponibile")
     def test_cash_setting_preview_and_numeric_validation(self) -> None:
         preview = self.client.get("/admin/cash-settings/preview", headers=self.headers)
         self.assertEqual(preview.status_code, 200, preview.text)
@@ -346,6 +349,7 @@ class CashApiTest(unittest.TestCase):
         settings = self.client.get("/settings/all", headers=self.headers).json()
         self.assertNotEqual(settings.get("cash.fondo_cassa"), "non numerico")
 
+    @unittest.skipUnless(PRIVATE_WORKBOOK_AVAILABLE, "Workbook Palace privato non disponibile")
     def test_cash_settings_batch_is_atomic_audited_and_checksum_guarded(self) -> None:
         keys = ["cash.fondo_cassa", "cash.acconto_bet1"]
         checksum = self.client.get("/admin/cash-settings/preview", headers=self.headers).json()["source"]["sha256"]
@@ -401,6 +405,7 @@ class CashApiTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422, response.text)
 
+    @unittest.skipUnless(PRIVATE_WORKBOOK_AVAILABLE, "Workbook Palace privato non disponibile")
     def test_z_cash_excel_sources_apply_is_audited_idempotent_and_completes_contract(self) -> None:
         preview = self.client.get("/admin/cash-settings/preview", headers=self.headers).json()
         setting_keys = [entry["key"] for entry in preview["entries"]]
@@ -447,6 +452,7 @@ class CashApiTest(unittest.TestCase):
         self.assertTrue(any(row["action"] == "cash_excel_baseline_import" for row in audit))
         self.assertTrue(any(row["action"] == "cash_excel_setting_import" for row in audit))
 
+    @unittest.skipUnless(PRIVATE_WORKBOOK_AVAILABLE, "Workbook Palace privato non disponibile")
     def test_cash_settings_batch_is_admin_only_and_m26_stays_manual(self) -> None:
         manager_email = "manager-cash-settings@palace.local"
         manager_password = "manager-password"
@@ -490,6 +496,7 @@ class CashApiTest(unittest.TestCase):
         self.assertEqual(response.status_code, 409, response.text)
         self.assertNotIn("cash.fondo_cassa", self.client.get("/settings/all", headers=self.headers).json())
 
+    @unittest.skipUnless(PRIVATE_WORKBOOK_AVAILABLE, "Workbook Palace privato non disponibile")
     def test_excel_import_preview_is_read_only(self) -> None:
         preview = self.client.get("/admin/excel-import/preview", headers=self.headers)
         self.assertEqual(preview.status_code, 200, preview.text)
@@ -1281,6 +1288,7 @@ class CashApiTest(unittest.TestCase):
         )
         self.assertEqual(immutable.status_code, 405)
 
+    @unittest.skipUnless(PRIVATE_WORKBOOK_AVAILABLE, "Workbook Palace privato non disponibile")
     def test_zz_spese_excel_import_is_admin_only_checked_and_idempotent(self) -> None:
         preview = self.client.get("/admin/excel-import/spese-fiches/preview", headers=self.headers)
         self.assertEqual(preview.status_code, 200, preview.text)

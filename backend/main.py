@@ -68,6 +68,11 @@ BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = Path(os.getenv("PALACE_DB_PATH", BASE_DIR / "palace.sqlite3"))
 EXCEL_SOURCE_PATH = Path(os.getenv("PALACE_EXCEL_SOURCE", BASE_DIR.parent / "Contabilità Palace 2026.xlsx"))
 SESSION_TTL_HOURS = int(os.getenv("PALACE_SESSION_TTL_HOURS", "12"))
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_WINDOW = timedelta(minutes=5)
+TBOPS_CALL_LIMIT = 120
+TBOPS_CALL_WINDOW = timedelta(minutes=1)
+TBOPS_ARGS_MAX_BYTES = 128 * 1024
 
 DEFAULT_ADMIN_EMAIL = os.getenv("PALACE_ADMIN_EMAIL", "admin@palace.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("PALACE_ADMIN_PASSWORD")
@@ -494,6 +499,18 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS login_attempts (
+                attempt_key TEXT PRIMARY KEY,
+                failures INTEGER NOT NULL,
+                window_started_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS tbops_call_windows (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                calls INTEGER NOT NULL,
+                window_started_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS operational_days (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 day TEXT NOT NULL UNIQUE,
@@ -552,6 +569,18 @@ def init_db() -> None:
                 request_metadata TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TRIGGER IF NOT EXISTS audit_log_no_update
+            BEFORE UPDATE ON audit_log
+            BEGIN
+                SELECT RAISE(ABORT, 'audit log is append-only');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS audit_log_no_delete
+            BEFORE DELETE ON audit_log
+            BEGIN
+                SELECT RAISE(ABORT, 'audit log is append-only');
+            END;
 
             CREATE TABLE IF NOT EXISTS excel_import_records (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -671,6 +700,29 @@ def init_db() -> None:
                 sheets_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS tbops_revisions (
+                version INTEGER PRIMARY KEY,
+                action TEXT NOT NULL,
+                old_state_json TEXT NOT NULL,
+                new_state_json TEXT NOT NULL,
+                old_sha256 TEXT NOT NULL,
+                new_sha256 TEXT NOT NULL,
+                created_by INTEGER REFERENCES users(id),
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TRIGGER IF NOT EXISTS tbops_revisions_no_update
+            BEFORE UPDATE ON tbops_revisions
+            BEGIN
+                SELECT RAISE(ABORT, 'TBOPS revisions are immutable');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS tbops_revisions_no_delete
+            BEFORE DELETE ON tbops_revisions
+            BEGIN
+                SELECT RAISE(ABORT, 'TBOPS revisions are immutable');
+            END;
             """
         )
         for table in sorted(set(MODULE_TABLES.values())):
@@ -929,7 +981,7 @@ def assert_sport_entry_day_allowed(day: str) -> None:
     allowed = {today_value + timedelta(days=offset) for offset in (-1, 0, 1)}
     if selected not in allowed:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "message": "Sport/VR/Ippica consente inserimenti soltanto per ieri, oggi o domani",
                 "allowed_days": sorted(item.isoformat() for item in allowed),
@@ -1640,11 +1692,18 @@ def derive_cash_system_cells(
     system_cells: dict[str, Any] = {}
     provenance: dict[str, str] = {}
     missing: list[str] = []
+    day_row = conn.execute(
+        "SELECT day FROM operational_days WHERE id = ?", (operational_day_id,)
+    ).fetchone()
+    if day_row is None:
+        raise HTTPException(status_code=404, detail="Unknown operational_day_id")
+    source_day = day_row["day"]
     tbops_row = conn.execute("SELECT sheets_json FROM tbops_state WHERE id = 1").fetchone()
     tbops_sources = run_tbops_runtime(
         action="cash_sources",
         user={"email": "conta-cassa@palace.local", "name": "Conta Cassa", "role": "admin"},
         state=json.loads(tbops_row["sheets_json"]) if tbops_row else {},
+        day=source_day,
     )["result"]
 
     setting_rows = conn.execute("SELECT key, value FROM settings").fetchall()
@@ -1671,9 +1730,10 @@ def derive_cash_system_cells(
     for coordinate, source in AUTOMATIC_SOURCE_CONTRACT.items():
         if tbops_sources["available"].get(coordinate):
             system_cells[coordinate] = str(tbops_sources["cells"][coordinate])
-            provenance[coordinate] = f"tbops.{source['module']}.{coordinate}"
+            provenance[coordinate] = f"tbops.{source['module']}.{coordinate}@{source_day}"
         else:
-            missing.append(f"{coordinate}: dati del modulo Novità non ancora presenti")
+            reason = tbops_sources.get("missing_reasons", {}).get(coordinate)
+            missing.append(f"{coordinate}: {reason or 'dati del modulo Novità non ancora presenti'}")
 
     return system_cells, missing, provenance
 
@@ -1755,32 +1815,56 @@ def health() -> dict[str, Any]:
 
 @app.post("/auth/login", response_model=TokenResponse)
 def login(payload: LoginRequest, request: Request) -> dict[str, Any]:
+    now = utcnow()
+    attempt_key = hashlib.sha256(
+        f"{payload.email.strip().lower()}|{request.client.host if request.client else 'unknown'}".encode()
+    ).hexdigest()
+    limited = False
+    invalid = False
     with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        attempt = conn.execute(
+            "SELECT failures, window_started_at FROM login_attempts WHERE attempt_key = ?",
+            (attempt_key,),
+        ).fetchone()
+        within_window = bool(
+            attempt and now - datetime.fromisoformat(attempt["window_started_at"]) < LOGIN_WINDOW
+        )
+        if within_window and attempt["failures"] >= LOGIN_FAILURE_LIMIT:
+            limited = True
         user = conn.execute("SELECT * FROM users WHERE email = ?", (payload.email,)).fetchone()
-        if user is None or not user["is_active"] or not verify_password(payload.password, user["password_hash"]):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-        token = secrets.token_urlsafe(32)
-        expires_at = utcnow() + timedelta(hours=SESSION_TTL_HOURS)
-        conn.execute(
-            "INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
-            (token, user["id"], expires_at.isoformat(), iso_now()),
-        )
-        write_audit(
-            conn,
-            user_id=user["id"],
-            action="login",
-            entity_table="sessions",
-            record_id=token[:8],
-            old_value=None,
-            new_value={"expires_at": expires_at.isoformat()},
-            request=request,
-        )
-        return {
-            "access_token": token,
-            "token_type": "bearer",
-            "expires_at": expires_at,
-            "user": public_user(user),
-        }
+        if not limited and (user is None or not user["is_active"] or not verify_password(payload.password, user["password_hash"])):
+            invalid = True
+            failures = attempt["failures"] + 1 if within_window else 1
+            conn.execute(
+                "INSERT INTO login_attempts (attempt_key, failures, window_started_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(attempt_key) DO UPDATE SET failures=excluded.failures, "
+                "window_started_at=excluded.window_started_at",
+                (attempt_key, failures, attempt["window_started_at"] if within_window else now.isoformat()),
+            )
+            limited = failures >= LOGIN_FAILURE_LIMIT
+        elif not limited:
+            conn.execute("DELETE FROM login_attempts WHERE attempt_key = ?", (attempt_key,))
+            token = secrets.token_urlsafe(32)
+            expires_at = now + timedelta(hours=SESSION_TTL_HOURS)
+            conn.execute(
+                "INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+                (token, user["id"], expires_at.isoformat(), now.isoformat()),
+            )
+            write_audit(
+                conn, user_id=user["id"], action="login", entity_table="sessions",
+                record_id=token[:8], old_value=None,
+                new_value={"expires_at": expires_at.isoformat()}, request=request,
+            )
+            return {
+                "access_token": token, "token_type": "bearer",
+                "expires_at": expires_at, "user": public_user(user),
+            }
+    if limited:
+        raise HTTPException(status_code=429, detail="Too many login attempts", headers={"Retry-After": "300"})
+    if invalid:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+    raise HTTPException(status_code=500, detail="Login unavailable")
 
 
 @app.post("/auth/logout")
@@ -1792,7 +1876,7 @@ def logout(
     token = credentials.credentials if credentials else ""
     with db() as conn:
         old = row_to_dict(
-            conn.execute("SELECT token, user_id, expires_at, created_at FROM sessions WHERE token = ?", (token,)).fetchone()
+            conn.execute("SELECT user_id, expires_at, created_at FROM sessions WHERE token = ?", (token,)).fetchone()
         )
         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
         write_audit(
@@ -1855,11 +1939,20 @@ def update_user(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No changes supplied")
     with db() as conn:
         old = public_user(get_row_or_404(conn, "users", user_id))
+        revoke_sessions = "password" in changes or changes.get("is_active") is False
         if "password" in changes:
             changes["password_hash"] = hash_password(changes.pop("password"))
         changes["updated_at"] = iso_now()
         assignments = ", ".join(f"{key} = ?" for key in changes)
         conn.execute(f"UPDATE users SET {assignments} WHERE id = ?", (*changes.values(), user_id))
+        if revoke_sessions:
+            revoked = conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,)).rowcount
+            write_audit(
+                conn, user_id=user["id"], action="sessions_revoke", entity_table="sessions",
+                record_id=user_id, old_value={"active_sessions": revoked},
+                new_value={"active_sessions": 0, "reason": "credential_or_status_change"},
+                request=request,
+            )
         new = public_user(get_row_or_404(conn, "users", user_id))
         write_audit(conn, user_id=user["id"], action="update", entity_table="users", record_id=user_id, old_value=old, new_value=new, request=request)
         return new
@@ -2287,7 +2380,7 @@ def apply_cash_sources_from_excel(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File Excel sorgente non trovato") from exc
     except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Sorgenti Conta Cassa non leggibili: {exc}") from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Sorgenti Conta Cassa non leggibili: {exc}") from exc
     if preview["source"]["sha256"] != payload.source_sha256:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -2295,7 +2388,7 @@ def apply_cash_sources_from_excel(
         )
     if not preview.get("ready_to_apply"):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Il file Excel contiene sorgenti Conta Cassa mancanti o non numeriche.",
         )
 
@@ -2377,13 +2470,13 @@ def apply_cash_sources_from_excel(
 
 def normalize_cash_setting(value: Any) -> str:
     if isinstance(value, bool) or value in (None, ""):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Numeric cash setting required")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Numeric cash setting required")
     try:
         number = Decimal(str(value).strip().replace(",", "."))
     except (InvalidOperation, AttributeError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid numeric cash setting") from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid numeric cash setting") from exc
     if not number.is_finite():
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Finite cash setting required")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Finite cash setting required")
     return format(number.quantize(Decimal("0.01")), ".2f")
 
 
@@ -2397,7 +2490,7 @@ def upsert_cash_settings_batch(
     unknown_keys = sorted(set(payload.values) - allowed_keys)
     if unknown_keys:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"message": "Unknown cash settings", "keys": unknown_keys},
         )
 
@@ -2410,7 +2503,7 @@ def upsert_cash_settings_batch(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File Excel sorgente non trovato") from exc
     except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Valori Conta Cassa non leggibili: {exc}") from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Valori Conta Cassa non leggibili: {exc}") from exc
     if current_preview["source"]["sha256"] != payload.source_sha256:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -4067,12 +4160,13 @@ def daily_schema(module: str) -> dict[str, Any]:
 
 class TbopsCallRequest(BaseModel):
     method: str
-    args: list[Any] = Field(default_factory=list)
+    args: list[Any] = Field(default_factory=list, max_length=10)
 
 
 def run_tbops_runtime(
     *, action: str, user: dict[str, Any], state: dict[str, Any],
     module: str | None = None, method: str | None = None, args: list[Any] | None = None,
+    day: str | None = None,
 ) -> dict[str, Any]:
     node = shutil.which("node")
     if node is None:
@@ -4082,7 +4176,7 @@ def run_tbops_runtime(
         process = subprocess.run(
             command,
             input=json.dumps({"action": action, "user": user, "state": state, "module": module,
-                              "method": method, "args": args or []}, ensure_ascii=False),
+                              "method": method, "args": args or [], "day": day}, ensure_ascii=False),
             text=True, capture_output=True, timeout=20, check=False,
         )
         output = json.loads(process.stdout)
@@ -4096,6 +4190,53 @@ def run_tbops_runtime(
 def tbops_state(conn: sqlite3.Connection) -> tuple[dict[str, Any], int]:
     row = conn.execute("SELECT sheets_json, version FROM tbops_state WHERE id = 1").fetchone()
     return (json.loads(row["sheets_json"]), row["version"]) if row else ({}, 0)
+
+
+def record_tbops_revision(
+    conn: sqlite3.Connection, *, version: int, action: str,
+    old_state: dict[str, Any], new_state: dict[str, Any], user_id: int,
+) -> dict[str, Any]:
+    old_json = json.dumps(old_state, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    new_json = json.dumps(new_state, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    old_sha = hashlib.sha256(old_json.encode()).hexdigest()
+    new_sha = hashlib.sha256(new_json.encode()).hexdigest()
+    previous = conn.execute(
+        "SELECT new_sha256 FROM tbops_revisions WHERE version = ?", (version - 1,)
+    ).fetchone()
+    if previous is not None and previous["new_sha256"] != old_sha:
+        raise RuntimeError("TBOPS revision chain does not match current state")
+    conn.execute(
+        "INSERT INTO tbops_revisions "
+        "(version, action, old_state_json, new_state_json, old_sha256, new_sha256, created_by, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (version, action, old_json, new_json, old_sha, new_sha, user_id, iso_now()),
+    )
+    return {"revision": version, "old_sha256": old_sha, "new_sha256": new_sha}
+
+
+def check_tbops_call_rate(user_id: int) -> None:
+    now = utcnow()
+    limited = False
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT calls, window_started_at FROM tbops_call_windows WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        within_window = bool(
+            row and now - datetime.fromisoformat(row["window_started_at"]) < TBOPS_CALL_WINDOW
+        )
+        calls = row["calls"] + 1 if within_window else 1
+        if calls > TBOPS_CALL_LIMIT:
+            limited = True
+        else:
+            conn.execute(
+                "INSERT INTO tbops_call_windows (user_id, calls, window_started_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(user_id) DO UPDATE SET calls=excluded.calls, "
+                "window_started_at=excluded.window_started_at",
+                (user_id, calls, row["window_started_at"] if within_window else now.isoformat()),
+            )
+    if limited:
+        raise HTTPException(status_code=429, detail="Too many module calls", headers={"Retry-After": "60"})
 
 
 def tbops_column(index: int) -> str:
@@ -4152,19 +4293,63 @@ def list_tbops_operations(
 
 
 @app.get("/tbops/cash-sources")
-def get_tbops_cash_sources(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+def get_tbops_cash_sources(
+    day: date | None = None,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    check_tbops_call_rate(user["id"])
     with db() as conn:
         state, version = tbops_state(conn)
-    output = run_tbops_runtime(action="cash_sources", user=user, state=state)
+    output = run_tbops_runtime(
+        action="cash_sources", user=user, state=state,
+        day=day.isoformat() if day else None,
+    )
     return {"result": output["result"], "version": version}
 
 
 @app.get("/tbops/page/{module}")
 def get_tbops_page(module: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    check_tbops_call_rate(user["id"])
     with db() as conn:
         state, version = tbops_state(conn)
     output = run_tbops_runtime(action="page", user=user, state=state, module=module)
     return {"html": output["result"], "version": version}
+
+
+@app.get("/tbops/revisions/{version}")
+def get_tbops_revision(
+    version: int,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, ROLE_MANAGER)),
+) -> dict[str, Any]:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM tbops_revisions WHERE version = ?", (version,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Revision not found")
+    if (hashlib.sha256(row["old_state_json"].encode()).hexdigest() != row["old_sha256"]
+            or hashlib.sha256(row["new_state_json"].encode()).hexdigest() != row["new_sha256"]):
+        raise HTTPException(status_code=500, detail="Revision integrity check failed")
+    old_state = json.loads(row["old_state_json"])
+    new_state = json.loads(row["new_state_json"])
+    changes = []
+    for sheet in sorted(set(old_state) | set(new_state)):
+        previous = old_state.get(sheet, [])
+        current = new_state.get(sheet, [])
+        for index in range(max(len(previous), len(current))):
+            old_values = previous[index] if index < len(previous) else None
+            new_values = current[index] if index < len(current) else None
+            if old_values != new_values and not (old_values in (None, []) and new_values in (None, [])):
+                changes.append({
+                    "sheet": sheet, "row_number": index + 1,
+                    "old_values": old_values, "new_values": new_values,
+                })
+    return {
+        "version": version, "action": row["action"], "created_by": row["created_by"],
+        "created_at": row["created_at"], "old_sha256": row["old_sha256"],
+        "new_sha256": row["new_sha256"], "total_changes": len(changes),
+        "limit": limit, "offset": offset, "items": changes[offset:offset + limit],
+    }
 
 
 @app.post("/tbops/call")
@@ -4172,6 +4357,9 @@ def call_tbops(
     payload: TbopsCallRequest, request: Request,
     user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, ROLE_MANAGER, ROLE_OPERATOR)),
 ) -> dict[str, Any]:
+    if len(json.dumps(payload.args, ensure_ascii=False).encode()) > TBOPS_ARGS_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Module request is too large")
+    check_tbops_call_rate(user["id"])
     mutating = payload.method.startswith("salva")
     with db() as conn:
         if mutating:
@@ -4180,6 +4368,10 @@ def call_tbops(
         output = run_tbops_runtime(action="call", user=user, state=state,
                                    method=payload.method, args=payload.args)
         if mutating:
+            revision = record_tbops_revision(
+                conn, version=version + 1, action=payload.method,
+                old_state=state, new_state=output["state"], user_id=user["id"],
+            )
             conn.execute(
                 "INSERT INTO tbops_state (id, version, sheets_json, updated_at) VALUES (1, ?, ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET version=excluded.version, "
@@ -4188,8 +4380,9 @@ def call_tbops(
             )
             write_audit(conn, user_id=user["id"], action=f"tbops_{payload.method}",
                         entity_table="tbops_state", record_id=version + 1,
-                        old_value={"version": version},
+                        old_value={"version": version, "state_sha256": revision["old_sha256"]},
                         new_value={"version": version + 1,
+                                   "state_sha256": revision["new_sha256"],
                                    "module": TBOPS_SAVE_MODULES.get(payload.method),
                                    "day": payload.args[0] if payload.args else None,
                                    "args": payload.args}, request=request)
@@ -4200,10 +4393,15 @@ def call_tbops(
 def import_tbops_history(
     request: Request, user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, ROLE_MANAGER)),
 ) -> dict[str, Any]:
+    check_tbops_call_rate(user["id"])
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         state, version = tbops_state(conn)
         output = run_tbops_runtime(action="import", user=user, state=state)
+        revision = record_tbops_revision(
+            conn, version=version + 1, action="import_history",
+            old_state=state, new_state=output["state"], user_id=user["id"],
+        )
         conn.execute(
             "INSERT INTO tbops_state (id, version, sheets_json, updated_at) VALUES (1, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET version=excluded.version, "
@@ -4212,8 +4410,9 @@ def import_tbops_history(
         )
         write_audit(conn, user_id=user["id"], action="tbops_import_history",
                     entity_table="tbops_state", record_id=version + 1,
-                    old_value={"version": version},
-                    new_value={"version": version + 1, "imported": output["result"]["imported"]},
+                    old_value={"version": version, "state_sha256": revision["old_sha256"]},
+                    new_value={"version": version + 1, "state_sha256": revision["new_sha256"],
+                               "imported": output["result"]["imported"]},
                     request=request)
     return {"result": output["result"], "version": version + 1}
 

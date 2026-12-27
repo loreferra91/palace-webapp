@@ -1,12 +1,13 @@
 const base = 'http://127.0.0.1:8000';
-const token = sessionStorage.getItem('palace_token');
 const message = document.querySelector('#message');
 const moduleId = new URLSearchParams(location.search).get('m') || 'vlt';
 const modulePage = document.querySelector('#modulePage');
 let moduleResizeObserver;
-if (!token) location.replace('./index.html');
+if (!sessionStorage.getItem('palace_token')) location.replace('./index.html');
 
 async function request(path, options = {}) {
+  const token = sessionStorage.getItem('palace_token');
+  if (!token) throw new Error('Sessione non attiva. Accedi di nuovo.');
   const response = await fetch(base + path, {
     ...options,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(options.headers || {}) },

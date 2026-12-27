@@ -5,7 +5,7 @@ Local FastAPI backend for Palace, using SQLite by default.
 ## Run
 
 ```bash
-cd /Users/Lorenzo/Documents/OMNIROUTE/palace-webapp
+cd /percorso/del/progetto/palace-webapp
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -27,7 +27,9 @@ The backend refuses to create the first administrator when `PALACE_ADMIN_PASSWOR
 
 ## Accounting source contract
 
-The cash dashboard accepts automatic values only through the owning module's explicit `cash_cells.<coordinate>` contract. Missing or unapproved sources keep reconciliation in `INCOMPLETE` state; they are not silently replaced by zero. Workbook literals `M19`, `P14:P18` and `M24:M26` require explicit persisted `cash.*` settings; the Admin screen manages them and every update is audited. `P13`, `P25` and `T16` were approved as irrelevant internal support cells and are excluded from formula version `conta-cassa-approved-2026-v2`.
+The current cash dashboard reads automatic values from the local Novità/TBOPS modules with a cutoff at the selected operational day. Missing or incomplete sources keep reconciliation in `INCOMPLETE` state; they are not silently replaced by zero. A mutable FICHES balance updated after that day cannot be reconstructed historically and remains incomplete. Workbook literals `M19`, `P14:P18` and `M24:M26` require explicit persisted `cash.*` settings; the Admin screen manages them and every update is audited. `P13`, `P25` and `T16` were approved as irrelevant internal support cells and are excluded from formula version `conta-cassa-approved-2026-v2`.
+
+Each new TBOPS write preserves old and new state in an immutable revision. Admin and Manager can inspect changed rows at `GET /tbops/revisions/{version}`. The legacy endpoints below remain for historical compatibility and do not feed the current cash dashboard.
 
 The verified source registry is documented in `../docs/conta-cassa-source-map.md`.
 
@@ -63,8 +65,7 @@ The verified source registry is documented in `../docs/conta-cassa-source-map.md
 
 ```bash
 python3 -m pip install -r requirements-dev.txt
-python3 -m unittest discover -s tests -v
-python3 -m pytest -q
+python3 scripts/verify.py
 ```
 
 ## Quick Smoke Test

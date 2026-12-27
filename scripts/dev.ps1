@@ -7,6 +7,7 @@ $backendPort = 8000
 $frontendPort = 5173
 $backend = $null
 $frontendServer = $null
+$backup = $null
 $exitCode = 0
 
 function Assert-FreePort([int]$port) {
@@ -86,9 +87,17 @@ try {
         throw 'Node.js non trovato. Installa Node.js e riprova.'
     }
 
-    Write-Host 'Controllo dipendenze Python...'
-    & $venvPython -m pip install -r (Join-Path $root 'requirements.txt')
-    if ($LASTEXITCODE -ne 0) { throw 'Installazione dipendenze Python non riuscita.' }
+    $requirements = Join-Path $root 'requirements.txt'
+    $stamp = Join-Path $root '.venv-win\.requirements.sha256'
+    $requiredHash = (Get-FileHash $requirements -Algorithm SHA256).Hash + (Get-FileHash (Join-Path $root 'constraints.txt') -Algorithm SHA256).Hash
+    & $venvPython -m pip check *> $null
+    $dependencyCheck = $LASTEXITCODE
+    if (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $requiredHash -or $dependencyCheck -ne 0) {
+        Write-Host 'Installo dipendenze Python aggiornate...'
+        & $venvPython -m pip install -r $requirements
+        if ($LASTEXITCODE -ne 0) { throw 'Installazione dipendenze Python non riuscita.' }
+        Set-Content -Path $stamp -Value $requiredHash -NoNewline
+    }
 
     Write-Host 'Avvio backend e frontend...'
     $backend = Start-Process -FilePath $venvPython -ArgumentList '-m uvicorn backend.main:app --host 127.0.0.1 --port 8000' -WorkingDirectory $root -NoNewWindow -PassThru
@@ -96,6 +105,7 @@ try {
     $frontendServer = Start-Process -FilePath $venvPython -ArgumentList '-m http.server 5173 --bind 127.0.0.1' -WorkingDirectory $frontend -NoNewWindow -PassThru
     Wait-ForUrl 'Backend API' "http://127.0.0.1:$backendPort/docs" $backend
     Wait-ForUrl 'Frontend' "http://127.0.0.1:$frontendPort/" $frontendServer
+    $backup = Start-Process -FilePath $venvPython -ArgumentList 'scripts/backup_sqlite.py --watch' -WorkingDirectory $root -NoNewWindow -PassThru
 
     Start-Process "http://127.0.0.1:$frontendPort/"
     Write-Host ''
@@ -115,6 +125,7 @@ try {
 } finally {
     if ($backend -and -not $backend.HasExited) { Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue }
     if ($frontendServer -and -not $frontendServer.HasExited) { Stop-Process -Id $frontendServer.Id -Force -ErrorAction SilentlyContinue }
+    if ($backup -and -not $backup.HasExited) { Stop-Process -Id $backup.Id -Force -ErrorAction SilentlyContinue }
     Remove-Item Env:PALACE_ADMIN_PASSWORD -ErrorAction SilentlyContinue
 }
 exit $exitCode

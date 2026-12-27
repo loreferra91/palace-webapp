@@ -1,9 +1,12 @@
 from pathlib import Path
 
+import pytest
+
 from backend.excel_spese_import import preview_spese_fiches_import
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "Contabilità Palace 2026.xlsx"
+pytestmark = pytest.mark.skipif(not SOURCE.is_file(), reason="Workbook Palace privato non disponibile")
 
 
 def test_spese_fiches_mapping_reconciles_original_workbook_to_the_cent() -> None:

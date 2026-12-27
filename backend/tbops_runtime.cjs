@@ -112,6 +112,7 @@ function run(request) {
   context.navHtml_ = () => '';
   let result;
   if (request.action === 'page') {
+    if (request.module === 'cassa') throw new Error('Usa la Conta Cassa principale');
     const module = vm.runInContext('moduliApp_()', context).find((item) => item.id === request.module);
     if (!module) throw new Error('Modulo non trovato');
     result = module.pagina({ name: user.name, nome: user.name, ruolo: user.role, email: user.email });
@@ -121,29 +122,104 @@ function run(request) {
       'leggiEsattore', 'salvaEsattore', 'riepilogoEsattore', 'leggiBarPos', 'salvaBarPos', 'riepilogoBarPos',
       'leggiDistr', 'salvaDistr', 'riepilogoDistr', 'leggiSport', 'salvaSportFase', 'riepilogoSport',
       'leggiFastbet', 'salvaFastbet', 'riepilogoFastbet', 'leggiGv', 'salvaGv', 'riepilogoGv',
-      'leggiSpese', 'salvaSpese', 'riepilogoSpese', 'leggiCassa', 'salvaCassa', 'calcolaCassa', 'reportApp',
+      'leggiSpese', 'salvaSpese', 'riepilogoSpese', 'reportApp',
     ]);
     if (!allowed.has(request.method)) throw new Error('Operazione non consentita');
     const fn = vm.runInContext(request.method, context);
     result = fn(...(request.args || []));
+    // Keep proof that an all-zero row was explicitly entered. Older rows without
+    // this marker are considered complete only when they contain source values.
+    if (request.method.startsWith('salva')) {
+      const savedDay = request.args?.[0];
+      const supplied = request.method === 'salvaSportFase' ? request.args.slice(2) : request.args.slice(1);
+      const hasInput = (value) => value !== null && value !== undefined && value !== '' &&
+        (typeof value !== 'object' || Object.values(value).some(hasInput));
+      const ownedSheets = {
+        salvaVlt: ['VLT'], salvaRefill: ['REFILL', 'REFILL_RICEVUTI'],
+        salvaEsattore: ['ESATTORE'], salvaBarPos: ['BAR_POS'],
+        salvaDistr: ['DISTRIBUTORE_SIGA'], salvaSportFase: ['SPORT_VR_IPPICA'],
+        salvaFastbet: ['FASTBET'], salvaSpese: ['SPESE', 'FICHES'],
+      }[request.method] || [];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(savedDay)) {
+        state.__cash_input_days ??= {};
+        for (const name of ownedSheets) {
+          state.__cash_input_days[name] ??= {};
+          state.__cash_input_days[name][savedDay] = supplied.some(hasInput);
+        }
+      }
+    }
   } else if (request.action === 'cash_sources') {
-    const has = (name) => state[name].slice(1).some((row) => row.some((value) => value !== '' && value !== null && value !== undefined));
+    const day = request.day || formatDate(today);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)))
+      throw new Error('Data delle sorgenti Conta Cassa non valida');
+    const inputDays = state.__cash_input_days || {};
+    const amounts = {
+      VLT: [1, 30], BAR_POS: [1, 10], DISTRIBUTORE_SIGA: [1, 4],
+      SPORT_VR_IPPICA: [1, 8], FASTBET: [1, 4], ESATTORE: [1, 11],
+      REFILL: [3, 3], REFILL_RICEVUTI: [1, 1], SPESE: [3, 3],
+    };
+    for (const name of dateSheets) {
+      const rows = state[name].slice(1).filter((row) => {
+        if (!Array.isArray(row) || !row[0]) return false;
+        const rowDay = formatDate(row[0]);
+        return rowDay <= day;
+      });
+      rows.sort((a, b) => formatDate(a[0]).localeCompare(formatDate(b[0])));
+      state[name] = [state[name][0] || [], ...rows];
+    }
+    // FICHES is a single mutable balance. Its last update timestamp is the
+    // earliest day on which that balance can be used without future leakage.
+    const fiches = state.FICHES[1];
+    const fichesDay = fiches?.[3] ? formatDate(fiches[3]) : null;
+    if (!fichesDay || fichesDay > day) state.FICHES = [state.FICHES[0] || []];
+    const has = (name) => {
+      const rows = state[name].slice(1);
+      if (!rows.length) return false;
+      if (name === 'FICHES') return rows[0].slice(0, 2).every((value) =>
+        typeof value === 'number' && Number.isFinite(value));
+      const latest = rows[rows.length - 1];
+      const [first, last] = amounts[name];
+      const sourceValues = latest.slice(first, last + 1);
+      const explicit = inputDays[name]?.[formatDate(latest[0])] === true;
+      return explicit || sourceValues.some((value) => typeof value === 'number' && Number.isFinite(value) && value !== 0);
+    };
     const cash = vm.runInContext('totaliCassa_()', context);
+    const warnings = cash.avvisi || [];
+    const warningFor = (...names) => warnings.find((warning) =>
+      names.some((name) => warning.startsWith(`${name}:`) || warning.includes(`Scheda ${name} `)));
+    const available = {
+      M13: has('VLT') && has('BAR_POS') && has('ESATTORE') && !warningFor('ESATTORE'),
+      M14: has('BAR_POS') && has('DISTRIBUTORE_SIGA') && !warningFor('BAR_POS', 'DISTRIBUTORE_SIGA'),
+      M15: has('BAR_POS') && !warningFor('BAR_POS'), M16: has('FASTBET') && !warningFor('FASTBET'),
+      M17: has('SPORT_VR_IPPICA') && has('ESATTORE') && !warningFor('ESATTORE'),
+      M21: has('FICHES') && !warningFor('SPESE'), M22: has('SPESE') && !warningFor('SPESE'),
+      M23: (has('REFILL') || has('REFILL_RICEVUTI')) && !warningFor('REFILL'),
+      AJ12: has('VLT') && !warningFor('VLT'),
+    };
+    const missing_reasons = {};
+    const warningSources = {
+      M13: ['ESATTORE'], M14: ['BAR_POS', 'DISTRIBUTORE_SIGA'],
+      M15: ['BAR_POS'], M16: ['FASTBET'], M17: ['ESATTORE'],
+      M21: ['SPESE'], M22: ['SPESE'], M23: ['REFILL'], AJ12: ['VLT'],
+    };
+    for (const [coordinate, ready] of Object.entries(available)) {
+      if (!ready) {
+        const warning = warningFor(...warningSources[coordinate]);
+        missing_reasons[coordinate] = coordinate === 'M21' && fichesDay && fichesDay > day
+          ? `saldo FICHES aggiornato il ${fichesDay}, successivo alla giornata ${day}; saldo storico non ricostruibile`
+          : warning || `sorgente mancante o incompleta alla giornata ${day}`;
+      }
+    }
     result = {
+      day,
       cash,
       cells: {
         M13: cash.t.vlt, M14: cash.t.sig, M15: cash.t.bar, M16: cash.t.fast,
         M17: cash.t.sport, M21: cash.t.fiches, M22: cash.t.spese,
         M23: cash.t.refill, AJ12: cash.t.dopoVlt,
       },
-      available: {
-        M13: has('VLT') && has('BAR_POS') && has('ESATTORE'),
-        M14: has('BAR_POS') && has('DISTRIBUTORE_SIGA'),
-        M15: has('BAR_POS'), M16: has('FASTBET'),
-        M17: has('SPORT_VR_IPPICA') && has('ESATTORE'),
-        M21: has('FICHES'), M22: has('SPESE'),
-        M23: has('REFILL'), AJ12: has('VLT'),
-      },
+      available,
+      missing_reasons,
     };
   } else if (request.action === 'import') {
     const imported = vm.runInContext('datiTuttiImp_()', context);
